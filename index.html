@@ -18,19 +18,21 @@
       align-items: center;
       justify-content: center;
     }
-    canvas {
-      position: absolute;
-      top: 0; left: 0;
-      width: 100%; height: 100%;
-      object-fit: cover;
-    }
     video {
       position: absolute;
       top: 0; left: 0;
       width: 100%; height: 100%;
       object-fit: cover;
-      opacity: 0;
+      z-index: 0;
       pointer-events: none;
+      transform: scaleX(-1); /* зеркало, как фронтальная камера */
+    }
+    canvas {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+      z-index: 1;
     }
     #ui {
       position: absolute;
@@ -120,6 +122,7 @@
     let lastVideoTime = -1;
     let isRunning = false;
     let audioCtx;
+    let lastLandmarks = null;
 
     let score = 0;
     let bestScore = Number(localStorage.getItem("footbag_best") || 0);
@@ -328,22 +331,46 @@
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Мяч
-      ctx.beginPath();
-      ctx.arc(ball.x * canvas.width, ball.y * canvas.height, ball.radius, 0, Math.PI * 2);
-      ctx.fillStyle = ball.stalledOn ? "#ffcc00" : "#00ff88";
-      ctx.fill();
-
       // Точки тела
       for (const pt of Object.values(points)) {
         if (!pt.visible) continue;
+        const cx = pt.x * canvas.width;
+        const cy = pt.y * canvas.height;
+        const color = pt.type === "foot" ? "#00ff88" :
+                      pt.type === "knee" ? "#00aaff" : "#ff66aa";
+
+        // Заливка
         ctx.beginPath();
-        ctx.arc(pt.x * canvas.width, pt.y * canvas.height, pt.radius * 0.55, 0, Math.PI * 2);
-        ctx.strokeStyle = pt.type === "foot" ? "#00ff88" :
-                          pt.type === "knee" ? "#00aaff" : "#ff66aa";
-        ctx.lineWidth = 2;
+        ctx.arc(cx, cy, pt.radius * 0.55, 0, Math.PI * 2);
+        ctx.fillStyle = color + "33";
+        ctx.fill();
+
+        // Контур со свечением
+        ctx.beginPath();
+        ctx.arc(cx, cy, pt.radius * 0.55, 0, Math.PI * 2);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 12;
         ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Подпись
+        ctx.font = "12px sans-serif";
+        ctx.fillStyle = color;
+        ctx.fillText(pt.label, cx + 12, cy - 12);
       }
+
+      // Мяч
+      const bx = ball.x * canvas.width;
+      const by = ball.y * canvas.height;
+      ctx.beginPath();
+      ctx.arc(bx, by, ball.radius, 0, Math.PI * 2);
+      ctx.fillStyle = ball.stalledOn ? "#ffcc00" : "#00ff88";
+      ctx.shadowColor = ctx.fillStyle;
+      ctx.shadowBlur = 20;
+      ctx.fill();
+      ctx.shadowBlur = 0;
     }
 
     function loop() {
@@ -355,10 +382,8 @@
           const results = poseLandmarker.detectForVideo(video, performance.now());
           if (results?.landmarks?.[0]) {
             const lm = results.landmarks[0];
-            // MediaPipe Pose индексы:
-            // 11/12 — плечи, 13/14 — локти
-            // 23/24 — бёдра, 25/26 — колени
-            // 27/28 — лодыжки, 31/32 — пальцы стоп
+            lastLandmarks = lm;
+
             updatePoint("leftFoot",       lm, 27, 31, 0.5);
             updatePoint("rightFoot",      lm, 28, 32, 0.5);
             updatePoint("leftKnee",       lm, 25, 23, 0.5);
@@ -371,19 +396,16 @@
         }
       }
 
-      // Физика мяча
       if (!ball.stalledOn) {
         ball.vy += ball.gravity;
         ball.x += ball.vx;
         ball.y += ball.vy;
       }
 
-      // Стены
       if (ball.x < 0.03) { ball.x = 0.03; ball.vx *= -0.8; }
       if (ball.x > 0.97) { ball.x = 0.97; ball.vx *= -0.8; }
       if (ball.y < 0.03) { ball.y = 0.03; ball.vy *= -0.5; }
 
-      // Падение — сброс
       if (ball.y > 1.05) {
         resetBall();
         statusEl.textContent = "Упал! Начни заново";
