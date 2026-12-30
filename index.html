@@ -64,7 +64,14 @@ button.secondary,.mode-option{background:rgba(255,255,255,.08);color:#fff;border
 <video id="video" playsinline muted></video>
 <canvas id="canvas"></canvas>
 
-<script type="module">
+<script>
+// Показывает причину, если не загрузился сам модуль или произошёл сбой
+addEventListener("error", e => {
+  const el = document.getElementById("hint");
+  el.textContent = "Ошибка: " + (e.message || "не загрузился файл " + (e.target?.src || "скрипта (проверьте интернет и доступ к cdn.jsdelivr.net)"));
+}, true);
+</script>
+<script type="module" onerror="document.getElementById('hint').textContent='Не загрузилась библиотека с cdn.jsdelivr.net. Проверьте интернет или VPN.'">
 import { PoseLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 
 const $ = id => document.getElementById(id);
@@ -404,7 +411,7 @@ async function initPose() {
   } catch (e) {
     statusEl.textContent = "Ошибка загрузки модели";
     mainBtn.textContent = "Ошибка загрузки";
-    hintEl.textContent = "Проверьте интернет и обновите страницу.";
+    hintEl.textContent = "Проверьте интернет и обновите страницу. Причина: " + (e?.message || e?.type || e);
     console.error(e);
   }
 }
@@ -418,15 +425,4 @@ function stopCamera() {
 }
 
 async function startCamera() {
-  mainBtn.disabled = true;
-  hintEl.textContent = "Запрашиваем доступ к камере…";
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === "suspended") await audioCtx.resume();
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }
-    });
-    video.srcObject = stream;
-    await video.play();
-    stream.getV
+  mainBtn.disa
