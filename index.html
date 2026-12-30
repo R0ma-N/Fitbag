@@ -1,515 +1,432 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Тебек — версия 2.1</title>
-  <style>
-    @font-face {
-      font-family: "TebekFont";
-      src: url("Chemal.otf") format("opentype");
-      font-display: swap;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      width: 100%; height: 100%; overflow: hidden;
-      background: #111; color: #fff;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    body { position: relative; }
-    video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-    video {
-      object-fit: cover; z-index: 0; pointer-events: none;
-      transform: scaleX(-1);
-    }
-    canvas { z-index: 1; pointer-events: none; }
-    #ui {
-      position: absolute; top: max(12px, env(safe-area-inset-top));
-      left: 12px; right: 12px; z-index: 5;
-      display: flex; justify-content: space-between; align-items: flex-start;
-      gap: 8px; pointer-events: none;
-    }
-    .badge {
-      background: rgba(0,0,0,.68); backdrop-filter: blur(8px);
-      padding: 8px 12px; border-radius: 13px;
-      border: 1px solid rgba(255,255,255,.16);
-    }
-    .score-val { font-size: 29px; font-weight: 800; color: #00e889; line-height: 1.1; }
-    .small { font-size: 12px; color: #bbb; margin-top: 3px; }
-    #status { font-size: 12px; color: #ffce58; text-align: right; max-width: 48vw; line-height: 1.35; }
-    #overlay {
-      position: absolute; inset: 0; z-index: 10;
-      display: flex; flex-direction: column; align-items: center;
-      justify-content: center; text-align: center;
-      padding: 24px 20px max(24px, env(safe-area-inset-bottom));
-      background: rgba(10,10,14,.91); overflow-y: auto;
-    }
-    h1 {
-      font-family: "TebekFont", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-size: 42px; margin-bottom: 8px; letter-spacing: 1px;
-    }
-    h2 { font-size: 20px; margin: 6px 0 10px; }
-    p { font-size: 14px; color: #ccc; max-width: 390px; line-height: 1.5; margin-bottom: 16px; }
-    .mode-list { width: min(100%, 390px); display: grid; gap: 8px; margin: 8px 0 12px; }
-    .mode-option {
-      display: block; width: 100%; text-align: left;
-      background: rgba(255,255,255,.07); color: #fff;
-      border: 1px solid rgba(255,255,255,.18); border-radius: 13px;
-      padding: 12px 14px; box-shadow: none; font-size: 14px; font-weight: 600;
-    }
-    .mode-option.selected { border-color: #00e889; background: rgba(0,232,137,.13); }
-    .mode-option span { display: block; color: #bbb; font-size: 12px; font-weight: 400; margin-top: 4px; line-height: 1.35; }
-    .leg-row { display: flex; gap: 8px; width: min(100%, 390px); margin: 2px 0 12px; }
-    .leg-row button { flex: 1; }
-    button {
-      background: #00e889; color: #06140d; border: 0;
-      padding: 14px 25px; font-size: 16px; font-weight: 750;
-      border-radius: 50px; cursor: pointer; box-shadow: 0 4px 18px rgba(0,232,137,.3);
-    }
-    button:disabled { background: #555; color: #999; box-shadow: none; }
-    button.secondary { background: rgba(255,255,255,.12); color: #fff; box-shadow: none; border: 1px solid rgba(255,255,255,.17); }
-    #mainBtn { width: min(100%, 390px); margin-top: 8px; }
-    #hint { margin-top: 12px; font-size: 12px; color: #aaa; max-width: 390px; line-height: 1.4; min-height: 16px; }
-    #subBtn { width: min(100%, 390px); margin-top: 9px; }
-    .hidden { display: none !important; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Тебек — версия 2.2</title>
+<style>
+@font-face{font-family:"TebekFont";src:url("Chemal.otf") format("opentype");font-display:swap}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#111;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{position:relative}
+video,canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+video{object-fit:cover;z-index:0;transform:scaleX(-1)}
+canvas{z-index:1}
+#ui{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;z-index:5;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.badge{background:rgba(0,0,0,.68);backdrop-filter:blur(8px);padding:8px 12px;border-radius:13px;border:1px solid rgba(255,255,255,.16)}
+.score-val{font-size:29px;font-weight:800;color:#00e889;line-height:1.1}
+.small{font-size:12px;color:#bbb;margin-top:3px}
+#status{font-size:12px;color:#ffce58;text-align:right;max-width:48vw;line-height:1.35}
+#overlay{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:safe center;text-align:center;padding:24px 20px max(24px,env(safe-area-inset-bottom));background:rgba(10,10,14,.91);overflow-y:auto}
+h1{font-family:"TebekFont",-apple-system,"Segoe UI",sans-serif;font-size:42px;margin-bottom:8px;letter-spacing:1px}
+h2{font-size:20px;margin:6px 0 10px}
+p{font-size:14px;color:#ccc;max-width:390px;line-height:1.5;margin-bottom:16px}
+.mode-list{width:min(100%,390px);display:grid;gap:8px;margin:8px 0 12px}
+button{background:#00e889;color:#06140d;border:0;padding:14px 25px;font-size:16px;font-weight:750;border-radius:50px;cursor:pointer}
+button:disabled{background:#555;color:#999}
+button.secondary,.mode-option{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18)}
+.mode-option{text-align:left;border-radius:13px;padding:12px 14px;font-size:14px;font-weight:600}
+.mode-option span{display:block;color:#bbb;font-size:12px;font-weight:400;margin-top:4px;line-height:1.35}
+.mode-option.selected,.leg-row button.selected{border-color:#00e889;background:rgba(0,232,137,.18)}
+.leg-row{display:flex;gap:8px;width:min(100%,390px);margin:2px 0 12px}
+.leg-row button{flex:1}
+#mainBtn,#subBtn{width:min(100%,390px);margin-top:9px;flex-shrink:0}
+#hint{margin-top:12px;font-size:12px;color:#aaa;max-width:390px;line-height:1.4;min-height:16px}
+.hidden{display:none!important}
+</style>
 </head>
 <body>
-  <div id="ui">
-    <div class="badge">
-      <div class="score-val" id="score">0</div>
-      <div class="small" id="scoreCaption">Удары</div>
-      <div class="small">Рекорд: <span id="best">0</span></div>
-    </div>
-    <div class="badge" id="status">Загрузка нейросети...</div>
+<div id="ui">
+  <div class="badge">
+    <div class="score-val" id="score">0</div>
+    <div class="small" id="scoreCaption">Удары</div>
+    <div class="small">Рекорд: <span id="best">0</span></div>
   </div>
-
-  <div id="overlay">
-    <h1>Тебек 2.1</h1>
-    <h2 id="overlayTitle">Традиционные упражнения</h2>
-    <p id="overlayText">Выберите упражнение. Для распознавания поставьте телефон так, чтобы обе стопы и всё тело были видны в кадре.</p>
-
-    <div class="mode-list" id="modeList">
-      <button class="mode-option selected" data-mode="ground">
-        1. Одна нога — с касанием земли
-        <span>После каждого удара бьющая нога должна коснуться пола.</span>
-      </button>
-      <button class="mode-option" data-mode="air">
-        2. Одна нога — без касания земли
-        <span>Бьющая нога остаётся поднятой между ударами.</span>
-      </button>
-      <button class="mode-option" data-mode="alternate">
-        3. Попеременно двумя ногами
-        <span>Удары выполняются по очереди правой и левой ногой.</span>
-      </button>
-    </div>
-
-    <div id="legPicker" class="leg-row">
-      <button class="secondary" id="leftBtn">Левая нога</button>
-      <button class="secondary selected" id="rightBtn">Правая нога</button>
-    </div>
-
-    <button id="mainBtn" disabled>Загрузка модели...</button>
-    <button id="subBtn" class="secondary hidden">Выбрать упражнение</button>
-    <div id="hint"></div>
+  <div class="badge" id="status">Загрузка нейросети...</div>
+</div>
+<div id="overlay">
+  <h1>Тебек 2.2</h1>
+  <h2 id="overlayTitle"></h2>
+  <p id="overlayText"></p>
+  <div class="mode-list" id="modeList">
+    <button class="mode-option selected" data-mode="ground">1. Одна нога — с касанием земли<span>После каждого удара бьющая нога должна коснуться пола.</span></button>
+    <button class="mode-option" data-mode="air">2. Одна нога — без касания земли<span>Бьющая нога остаётся поднятой между ударами.</span></button>
+    <button class="mode-option" data-mode="alternate">3. Попеременно двумя ногами<span>Удары выполняются по очереди правой и левой ногой.</span></button>
   </div>
+  <div id="legPicker" class="leg-row">
+    <button class="secondary" id="leftBtn">Левая нога</button>
+    <button class="secondary selected" id="rightBtn">Правая нога</button>
+  </div>
+  <button id="mainBtn" disabled>Загрузка модели...</button>
+  <button id="subBtn" class="secondary hidden">Выбрать упражнение</button>
+  <div id="hint"></div>
+</div>
+<video id="video" playsinline muted></video>
+<canvas id="canvas"></canvas>
 
-  <video id="video" playsinline muted></video>
-  <canvas id="canvas"></canvas>
+<script type="module">
+import { PoseLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 
-  <script type="module">
-    import { PoseLandmarker, FilesetResolver } from
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const $ = id => document.getElementById(id);
+const video = $("video"), canvas = $("canvas"), ctx = canvas.getContext("2d");
+const overlay = $("overlay"), mainBtn = $("mainBtn"), subBtn = $("subBtn"), hintEl = $("hint");
+const modeList = $("modeList"), legPicker = $("legPicker"), statusEl = $("status");
+const SIDES = ["left", "right"];
+const IDX = { left: { knee: 25, heel: 29, toe: 31 }, right: { knee: 26, heel: 30, toe: 32 } };
+const PREPARE_MS = 5000, CALIBRATE_MS = 2000, READY_MS = 3000, MIN_SAMPLES = 15;
 
-    const video = document.getElementById("video");
-    const canvas = document.getElementById("canvas");
-    const ctx = canvas.getContext("2d");
-    const overlay = document.getElementById("overlay");
-    const mainBtn = document.getElementById("mainBtn");
-    const subBtn = document.getElementById("subBtn");
-    const overlayTitle = document.getElementById("overlayTitle");
-    const overlayText = document.getElementById("overlayText");
-    const modeList = document.getElementById("modeList");
-    const legPicker = document.getElementById("legPicker");
-    const leftBtn = document.getElementById("leftBtn");
-    const rightBtn = document.getElementById("rightBtn");
-    const hintEl = document.getElementById("hint");
-    const scoreEl = document.getElementById("score");
-    const bestEl = document.getElementById("best");
-    const scoreCaption = document.getElementById("scoreCaption");
-    const statusEl = document.getElementById("status");
+let poseLandmarker = null, stream = null, audioCtx = null, running = false, rafId = 0;
+let lastVideoTime = -1, lastFrameTime = 0, lastWidth = innerWidth;
+let selectedMode = "ground", selectedLeg = "right", gameState = "menu";
+let stateStarted = 0, samples, baseline = { left: null, right: null }, shin = { left: 0, right: 0 };
+let attemptNumber = 1, attemptScores = [], currentScore = 0, lastHitAt = 0, expectedNextLeg = "right";
 
-    let poseLandmarker = null;
-    let stream = null;
-    let audioCtx = null;
-    let running = false;
-    let rafId = 0;
-    let lastVideoTime = -1;
-    let lastFrameTime = 0;
-    let selectedMode = "ground";
-    let selectedLeg = "right";
-    let gameState = "menu"; // menu, calibrating, playing, attemptEnd, exerciseEnd
-    let calibrationStarted = 0;
-    let calibrationSamples = { left: [], right: [] };
-    let groundBaseline = { left: null, right: null };
-    let attemptNumber = 1;
-    let attemptScores = [];
-    let currentScore = 0;
-    let bestScore = 0;
-    let storageAvailable = true;
-    let lastHitAt = 0;
-    let expectedNextLeg = null;
-    let messageUntil = 0;
+const ball = { x: 0, y: 0, vx: 0, vy: 0, radius: 16, active: false, cooldown: 0, lockedFoot: null };
+const newFoot = label => ({ label, visible: false, x: 0, y: 0, vx: 0, vy: 0, t: 0, angle: 0, a: 24, b: 11,
+  knee: null, grounded: false, groundFrames: 0, lifted: false, touched: true, lastRel: null });
+const feet = { left: newFoot("Левая стопа"), right: newFoot("Правая стопа") };
 
-    const ball = {
-      x: 0, y: 0, vx: 0, vy: 0,
-      radius: 14,
-      gravity: 0,
-      active: false,
-      cooldown: 0,
-      previousX: 0,
-      previousY: 0,
-      contactLocked: false,
-      lockedFoot: null
-    };
+const bestKey = () => `tebek_v2_best_${selectedMode}_${selectedMode === "alternate" ? "both" : selectedLeg}`;
+function readBest() {
+  try { return Number(localStorage.getItem(bestKey())) || 0; } catch (e) { return 0; }
+}
+function setScore(value) {
+  currentScore = value;
+  $("score").textContent = value;
+  if (value > readBest()) { try { localStorage.setItem(bestKey(), String(value)); } catch (e) {} }
+  $("best").textContent = Math.max(value, readBest());
+}
+const updateBest = () => { $("best").textContent = readBest(); };
 
-    const feet = {
-      left:  { label: "Левая стопа", x: 0, y: 0, vx: 0, vy: 0, visible: false, prev: null, grounded: false, touchedGroundAfterHit: true, radius: 25 },
-      right: { label: "Правая стопа", x: 0, y: 0, vx: 0, vy: 0, visible: false, prev: null, grounded: false, touchedGroundAfterHit: true, radius: 25 }
-    };
+function playHitSound() {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime, osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(115, now);
+  osc.frequency.exponentialRampToValueAtTime(48, now + 0.105);
+  gain.gain.setValueAtTime(0.22, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(now); osc.stop(now + 0.12);
+}
 
-    const EMA_ALPHA = 0.48;
-    const GROUND_TOLERANCE_RATIO = 0.035;
-    const MIN_GROUND_FRAMES = 2;
-    let groundFrameCount = { left: 0, right: 0 };
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.round(innerWidth * dpr);
+  canvas.height = Math.round(innerHeight * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // Поворот экрана: уровень пола устарел, калибруем заново
+  if (Math.abs(innerWidth - lastWidth) > 80 && ["prepare", "calibrating", "ready", "playing"].includes(gameState)) startRound();
+  lastWidth = innerWidth;
+}
+addEventListener("resize", resize);
 
-    function readBest(mode, leg) {
-      try {
-        const value = Number(localStorage.getItem(`tebek_v2_best_${mode}_${leg}`) || 0);
-        return Number.isFinite(value) ? value : 0;
-      } catch (e) {
-        storageAvailable = false;
-        return 0;
-      }
+function toScreen(lm) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const scale = Math.max(innerWidth / vw, innerHeight / vh);
+  return {
+    x: (1 - lm.x) * vw * scale + (innerWidth - vw * scale) / 2,
+    y: lm.y * vh * scale + (innerHeight - vh * scale) / 2
+  };
+}
+const seen = (lm, min) => lm && (lm.visibility ?? 1) > min && (lm.presence ?? 1) > min;
+
+function hideFoot(f) {
+  Object.assign(f, { visible: false, t: 0, vx: 0, vy: 0, groundFrames: 0, grounded: false, lastRel: null, knee: null });
+}
+
+function updateFeet(lms, now) {
+  for (const side of SIDES) {
+    const f = feet[side], i = IDX[side];
+    if (!seen(lms[i.heel], 0.6) || !seen(lms[i.toe], 0.6)) { hideFoot(f); continue; }
+    const heel = toScreen(lms[i.heel]), toe = toScreen(lms[i.toe]);
+    const knee = seen(lms[i.knee], 0.4) ? toScreen(lms[i.knee]) : null;
+    const rawX = heel.x * 0.3 + toe.x * 0.7, rawY = heel.y * 0.3 + toe.y * 0.7;
+    // Нейросеть иногда «ставит» стопу на колено: такой кадр отбрасываем
+    if (knee && shin[side] && Math.hypot(rawX - knee.x, rawY - knee.y) < shin[side] * 0.5) { hideFoot(f); continue; }
+    const dt = f.t ? Math.max((now - f.t) / 1000, 0.012) : 0;
+    const x = dt ? f.x * 0.52 + rawX * 0.48 : rawX;
+    const y = dt ? f.y * 0.52 + rawY * 0.48 : rawY;
+    f.vx = dt ? (x - f.x) / dt : 0;
+    f.vy = dt ? (y - f.y) / dt : 0;
+    Object.assign(f, { x, y, t: now, knee, visible: true });
+    f.angle = Math.atan2(toe.y - heel.y, toe.x - heel.x);
+    f.a = Math.max(20, Math.min(36, Math.hypot(toe.x - heel.x, toe.y - heel.y) * 0.6));
+
+    if (baseline[side] !== null) {
+      const tol = innerHeight * 0.035;
+      const near = Math.abs(y - baseline[side]) <= tol && Math.abs(f.vy) < innerHeight * 0.9;
+      f.groundFrames = near ? f.groundFrames + 1 : 0;
+      f.grounded = f.groundFrames >= 2;
+      if (!f.touched && y < baseline[side] - tol) f.lifted = true;
+      if (f.grounded && f.lifted) { f.touched = true; f.lifted = false; }
     }
-    function writeBest(value) {
-      if (!storageAvailable) return;
-      const key = selectedMode === "alternate" ? "both" : selectedLeg;
-      try { localStorage.setItem(`tebek_v2_best_${selectedMode}_${key}`, String(value)); }
-      catch (e) { storageAvailable = false; }
+  }
+}
+
+function startRound() {
+  gameState = "prepare";
+  stateStarted = performance.now();
+  samples = { left: [], right: [], shinLeft: [], shinRight: [] };
+  baseline = { left: null, right: null };
+  shin = { left: 0, right: 0 };
+  ball.active = false;
+  overlay.style.display = "none";
+  setScore(0);
+  $("scoreCaption").textContent = `Попытка ${attemptNumber}/2`;
+}
+
+const median = v => v.length ? [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)] : 0;
+const chosenSides = () => selectedMode === "alternate" ? SIDES : [selectedLeg];
+
+function collectSamples() {
+  for (const side of SIDES) {
+    const f = feet[side];
+    if (!f.visible) continue;
+    samples[side].push(f.y);
+    if (f.knee) samples[side === "left" ? "shinLeft" : "shinRight"].push(Math.hypot(f.x - f.knee.x, f.y - f.knee.y));
+  }
+}
+
+// Таймеры работают, даже если человека нет в кадре
+function tickState(now) {
+  const elapsed = now - stateStarted;
+  const left = ms => Math.max(1, Math.ceil((ms - elapsed) / 1000));
+  if (gameState === "prepare") {
+    statusEl.textContent = `Отойдите от телефона: ${left(PREPARE_MS)}`;
+    if (elapsed >= PREPARE_MS) { gameState = "calibrating"; stateStarted = now; }
+  } else if (gameState === "calibrating") {
+    statusEl.textContent = "Калибровка: стойте спокойно";
+    if (elapsed < CALIBRATE_MS) return;
+    if (chosenSides().some(s => samples[s].length < MIN_SAMPLES)) {
+      showMenu();
+      hintEl.textContent = "Не удалось увидеть стопы. Встаньте так, чтобы они были полностью в кадре, и повторите.";
+      return;
     }
-    function updateBestDisplay() {
-      const key = selectedMode === "alternate" ? "both" : selectedLeg;
-      bestScore = readBest(selectedMode, key);
-      bestEl.textContent = bestScore;
-    }
-    updateBestDisplay();
+    for (const s of SIDES) if (samples[s].length >= MIN_SAMPLES) baseline[s] = median(samples[s]);
+    shin = { left: median(samples.shinLeft), right: median(samples.shinRight) };
+    gameState = "ready"; stateStarted = now;
+  } else if (gameState === "ready") {
+    statusEl.textContent = `Приготовьтесь: ${left(READY_MS)}`;
+    if (elapsed >= READY_MS) beginAttempt();
+  }
+}
 
-    function playHitSound() {
-      if (!audioCtx) return;
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(115, now);
-      osc.frequency.exponentialRampToValueAtTime(48, now + 0.105);
-      gain.gain.setValueAtTime(0.22, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.12);
-    }
+function beginAttempt() {
+  Object.assign(ball, {
+    x: innerWidth * (0.42 + Math.random() * 0.16), y: innerHeight * 0.17,
+    vx: (Math.random() - 0.5) * innerWidth * 0.035, vy: 0,
+    radius: Math.max(14, Math.min(20, innerWidth * 0.045)), cooldown: 0, lockedFoot: null, active: true
+  });
+  expectedNextLeg = selectedMode === "alternate" ? "right" : selectedLeg;
+  for (const s of SIDES) Object.assign(feet[s], { touched: true, lifted: false, lastRel: null });
+  gameState = "playing";
+  statusEl.textContent = `Попытка ${attemptNumber}/2`;
+}
 
-    function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(innerWidth * dpr);
-      canvas.height = Math.round(innerHeight * dpr);
-      canvas.style.width = innerWidth + "px";
-      canvas.style.height = innerHeight + "px";
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ball.gravity = innerHeight * 5.2;
-      if (ball.active) ball.radius = Math.max(14, Math.min(20, innerWidth * 0.045));
-    }
-    addEventListener("resize", resize);
-    resize();
+function endAttempt(reason = "") {
+  if (gameState !== "playing") return;
+  ball.active = false;
+  attemptScores.push(currentScore);
+  const best = Math.max(...attemptScores);
+  if (attemptNumber < 2) {
+    gameState = "attemptEnd";
+    showOverlay(`Попытка ${attemptNumber} завершена`, `${reason}Результат: ${currentScore}. Лучшая серия: ${best}.`, "Начать вторую попытку", "Выбрать упражнение");
+  } else {
+    gameState = "exerciseEnd";
+    showOverlay("Упражнение завершено", `${reason}Результаты: ${attemptScores.join(" и ")}. В зачёт: ${best}.`, "Повторить упражнение", "Выбрать упражнение");
+  }
+}
 
-    function landmarkToScreen(lm) {
-      const vw = video.videoWidth, vh = video.videoHeight;
-      if (!vw || !vh) return null;
-      const cw = innerWidth, ch = innerHeight;
-      const scale = Math.max(cw / vw, ch / vh);
-      const offsetX = (cw - vw * scale) / 2;
-      const offsetY = (ch - vh * scale) / 2;
-      return {
-        x: (1 - lm.x) * vw * scale + offsetX,
-        y: lm.y * vh * scale + offsetY
-      };
-    }
+function showOverlay(title, message, mainLabel, subLabel = "") {
+  $("overlayTitle").textContent = title;
+  $("overlayText").textContent = message;
+  modeList.classList.add("hidden");
+  legPicker.classList.add("hidden");
+  mainBtn.textContent = mainLabel;
+  mainBtn.disabled = false;
+  subBtn.classList.toggle("hidden", !subLabel);
+  overlay.style.display = "flex";
+}
 
-    function getFootPoint(lm, side) {
-      // MediaPipe: heel 29/30, foot index 31/32.
-      // Weighted toward the forefoot, where the traditional lift is usually made.
-      const heel = landmarkToScreen(lm[side === "left" ? 29 : 30]);
-      const toe = landmarkToScreen(lm[side === "left" ? 31 : 32]);
-      if (!heel || !toe) return null;
-      // Точка удара расположена только на стопе: без ankle (27/28)
-      // и без любых ориентиров голени или колена.
-      return {
-        x: heel.x * 0.30 + toe.x * 0.70,
-        y: heel.y * 0.30 + toe.y * 0.70
-      };
-    }
+function showMenu() {
+  gameState = "menu";
+  ball.active = false;
+  showOverlay("Традиционные упражнения", "Выберите упражнение. Поставьте телефон так, чтобы всё тело и обе стопы были видны.", stream ? "Начать упражнение" : "Старт камеры");
+  modeList.classList.remove("hidden");
+  legPicker.classList.toggle("hidden", selectedMode === "alternate");
+  mainBtn.disabled = !poseLandmarker;
+  hintEl.textContent = "После запуска будет 5 секунд, чтобы отойти, затем калибровка. Удары засчитываются только стопой.";
+  updateBest();
+}
 
-    function updateFeet(landmarks, dt) {
-      for (const side of ["left", "right"]) {
-        const heelIndex = side === "left" ? 29 : 30;
-        const toeIndex = side === "left" ? 31 : 32;
-        const indices = [heelIndex, toeIndex];
-        const reliable = indices.every(i =>
-          landmarks[i] &&
-          (landmarks[i].visibility ?? 1) > 0.45 &&
-          (landmarks[i].presence ?? 1) > 0.45
-        );
-        const foot = feet[side];
-        if (!reliable) {
-          foot.visible = false;
-          foot.prev = null;
-          foot.vx = foot.vy = 0;
-          groundFrameCount[side] = 0;
-          continue;
-        }
+function segmentDistance(px, py, ax, ay, bx, by) {
+  const abx = bx - ax, aby = by - ay, len = abx * abx + aby * aby;
+  const t = len ? Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / len)) : 0;
+  return Math.hypot(px - ax - t * abx, py - ay - t * aby);
+}
 
-        const raw = getFootPoint(landmarks, side);
-        if (!raw) continue;
-        const oldX = foot.x, oldY = foot.y;
-        if (foot.prev) {
-          const smoothX = oldX * (1 - EMA_ALPHA) + raw.x * EMA_ALPHA;
-          const smoothY = oldY * (1 - EMA_ALPHA) + raw.y * EMA_ALPHA;
-          foot.vx = (smoothX - oldX) / Math.max(dt, 0.012);
-          foot.vy = (smoothY - oldY) / Math.max(dt, 0.012);
-          foot.x = smoothX;
-          foot.y = smoothY;
-        } else {
-          foot.x = raw.x;
-          foot.y = raw.y;
-          foot.vx = foot.vy = 0;
-        }
-        foot.prev = { x: foot.x, y: foot.y };
-        foot.visible = true;
+// Мешочек у колена или голени ближе, чем у стопы: контакт не считается
+function nearKnee(side) {
+  const f = feet[side];
+  if (!f.knee) return true; // колено не видно — нельзя убедиться, что это стопа
+  const kneeZone = ball.radius + (shin[side] || 100) * 0.3;
+  const toKnee = Math.hypot(ball.x - f.knee.x, ball.y - f.knee.y);
+  const toFoot = Math.hypot(ball.x - f.x, ball.y - f.y);
+  return toKnee < kneeZone || toKnee < toFoot * 1.3;
+}
 
-        if (groundBaseline[side] !== null) {
-          const tolerance = innerHeight * GROUND_TOLERANCE_RATIO;
-          const nearGround = Math.abs(foot.y - groundBaseline[side]) <= tolerance;
-          if (nearGround && Math.abs(foot.vy) < innerHeight * 0.9) {
-            groundFrameCount[side]++;
-          } else {
-            groundFrameCount[side] = 0;
-          }
-          foot.grounded = groundFrameCount[side] >= MIN_GROUND_FRAMES;
-          if (!foot.touchedGroundAfterHit && foot.y < groundBaseline[side] - tolerance) {
-            foot.liftedAfterHit = true;
-          }
-          if (foot.grounded && foot.liftedAfterHit) {
-            foot.touchedGroundAfterHit = true;
-            foot.liftedAfterHit = false;
-          }
-        }
-      }
-    }
+function acceptHit(side, now) {
+  const f = feet[side];
+  if (now - lastHitAt < 260) return;
+  if (selectedMode !== "alternate" && side !== selectedLeg) return;
+  if (selectedMode === "alternate" && side !== expectedNextLeg) {
+    statusEl.textContent = `Сейчас нужна ${expectedNextLeg === "left" ? "левая" : "правая"} нога`;
+    return;
+  }
+  if (selectedMode === "ground" && !f.touched) { statusEl.textContent = "Сначала коснись пола этой ногой"; return; }
 
-    function setScore(value) {
-      currentScore = value;
-      scoreEl.textContent = value;
-      const bestKey = selectedMode === "alternate" ? "both" : selectedLeg;
-      const currentBest = readBest(selectedMode, bestKey);
-      if (value > currentBest) {
-        writeBest(value);
-        bestEl.textContent = value;
-      }
-    }
+  ball.y = f.y - f.b - ball.radius - 3;
+  ball.vy = -innerHeight * 1.55 - Math.min(Math.max(0, -f.vy) * 0.1, innerHeight * 0.28);
+  const offset = Math.max(-1, Math.min(1, (ball.x - f.x) / (f.a + ball.radius)));
+  ball.vx = Math.max(-innerWidth * 0.32, Math.min(innerWidth * 0.32, ball.vx * 0.12 + f.vx * 0.035 + offset * innerWidth * 0.07));
+  ball.cooldown = 0.24;
+  ball.lockedFoot = side;
+  Object.assign(f, { touched: false, lifted: false, groundFrames: 0, grounded: false });
+  if (selectedMode === "alternate") expectedNextLeg = side === "left" ? "right" : "left";
+  lastHitAt = now;
+  setScore(currentScore + 1);
+  playHitSound();
+  statusEl.textContent = `${f.label} · ${currentScore}`;
+}
 
-    function modeName() {
-      return selectedMode === "ground" ? "Одна нога — с касанием земли" :
-        selectedMode === "air" ? "Одна нога — без касания земли" :
-        "Попеременно двумя ногами";
-    }
+function checkCollisions(now) {
+  if (ball.lockedFoot) {
+    const f = feet[ball.lockedFoot];
+    if (!f.visible || Math.hypot(ball.x - f.x, ball.y - f.y) > ball.radius + f.a + 16) ball.lockedFoot = null;
+  }
+  for (const side of SIDES) {
+    const f = feet[side];
+    if (!f.visible) continue;
+    // Положение мешочка относительно стопы в осях эллипса
+    const c = Math.cos(f.angle), s = Math.sin(f.angle), dx = ball.x - f.x, dy = ball.y - f.y;
+    const rel = { x: (dx * c + dy * s) / (f.a + ball.radius), y: (dy * c - dx * s) / (f.b + ball.radius) };
+    const prev = f.lastRel || rel;
+    f.lastRel = rel;
+    if (ball.cooldown > 0 || ball.lockedFoot) continue;
+    // Проверяем весь путь между кадрами, чтобы мешочек не пролетал насквозь
+    if (segmentDistance(0, 0, prev.x, prev.y, rel.x, rel.y) > 1) continue;
+    const approaching = ball.vy - f.vy > 35;
+    if (approaching && !nearKnee(side)) acceptHit(side, now);
+  }
+}
 
-    function resetBall() {
-      ball.x = innerWidth * (0.42 + Math.random() * 0.16);
-      ball.y = innerHeight * 0.17;
-      ball.vx = (Math.random() - 0.5) * innerWidth * 0.035;
-      ball.vy = 0;
-      ball.radius = Math.max(14, Math.min(20, innerWidth * 0.045));
-      ball.cooldown = 0;
-      ball.contactLocked = false;
-      ball.lockedFoot = null;
-      ball.active = true;
-      ball.previousX = ball.x;
-      ball.previousY = ball.y;
-      ball.gravity = innerHeight * 5.2;
-      currentScore = 0;
-      setScore(0);
-      expectedNextLeg = selectedMode === "alternate" ? "right" : selectedLeg;
-      for (const side of ["left", "right"]) {
-        feet[side].touchedGroundAfterHit = true;
-        feet[side].liftedAfterHit = false;
-      }
-      scoreCaption.textContent = `Попытка ${attemptNumber}/2`;
-    }
+function updateBall(dt) {
+  ball.cooldown = Math.max(0, ball.cooldown - dt);
+  ball.vy += innerHeight * 5.2 * dt;
+  ball.x += ball.vx * dt;
+  ball.y += ball.vy * dt;
+  ball.vx *= Math.pow(0.985, dt * 60);
+  if (ball.x < ball.radius || ball.x > innerWidth - ball.radius) {
+    ball.x = Math.max(ball.radius, Math.min(innerWidth - ball.radius, ball.x));
+    ball.vx *= -0.22;
+  }
+  if (ball.y < ball.radius) { ball.y = ball.radius; ball.vy = Math.max(0, ball.vy) * 0.12; }
+}
 
-    function startCalibration() {
-      gameState = "calibrating";
-      calibrationStarted = performance.now();
-      calibrationSamples = { left: [], right: [] };
-      groundBaseline = { left: null, right: null };
-      groundFrameCount = { left: 0, right: 0 };
-      overlay.style.display = "none";
-      statusEl.textContent = "Калибровка: стойте спокойно";
-      hintEl.textContent = "";
-    }
+function draw(now) {
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
+  for (const side of SIDES) {
+    const f = feet[side];
+    if (!f.visible) continue;
+    const color = f.grounded ? "#00e889" : "#38b9ff";
+    ctx.beginPath();
+    ctx.ellipse(f.x, f.y, f.a, f.b, f.angle, 0, Math.PI * 2);
+    ctx.fillStyle = color + "35"; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke();
+    ctx.font = "11px sans-serif"; ctx.fillStyle = color;
+    ctx.fillText(f.label, f.x + 12, f.y - 16);
+  }
+  if (ball.active) {
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#987044"; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = "#d1ad7d"; ctx.stroke();
+  }
+  if (gameState === "prepare" || gameState === "ready") {
+    const total = gameState === "prepare" ? PREPARE_MS : READY_MS;
+    ctx.font = "800 96px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fff";
+    ctx.fillText(Math.max(1, Math.ceil((total - (now - stateStarted)) / 1000)), innerWidth / 2, innerHeight * 0.4);
+    ctx.textAlign = "start";
+  }
+}
 
-    function median(values) {
-      const sorted = [...values].sort((a,b) => a-b);
-      return sorted.length ? sorted[Math.floor(sorted.length / 2)] : null;
-    }
+function loop(now) {
+  if (!running) return;
+  const dt = lastFrameTime ? Math.min((now - lastFrameTime) / 1000, 0.045) : 1 / 60;
+  lastFrameTime = now;
+  if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    try {
+      const lms = poseLandmarker.detectForVideo(video, now)?.landmarks?.[0];
+      if (lms) {
+        updateFeet(lms, now);
+        if (gameState === "calibrating") collectSamples();
+      } else SIDES.forEach(s => hideFoot(feet[s]));
+    } catch (e) { console.warn("Pose detection:", e); }
+  }
+  tickState(now);
+  if (gameState === "playing") {
+    updateBall(dt);
+    checkCollisions(now);
+    const f = feet[selectedLeg];
+    if (selectedMode === "air" && currentScore > 0 && now - lastHitAt > 300 && f.visible && f.grounded) {
+      endAttempt("Бьющая нога коснулась пола. ");
+    } else if (ball.y > innerHeight + ball.radius) endAttempt();
+  }
+  draw(now);
+  rafId = requestAnimationFrame(loop);
+}
 
-    function finishCalibration() {
-      for (const side of ["left", "right"]) {
-        groundBaseline[side] = median(calibrationSamples[side]);
-      }
-      const chosen = selectedMode === "alternate" ? ["left","right"] : [selectedLeg];
-      if (chosen.some(side => groundBaseline[side] === null)) {
-        gameState = "menu";
-        showMenu();
-        hintEl.textContent = "Не удалось увидеть стопы. Встаньте так, чтобы обе стопы были полностью видны, и повторите запуск.";
-        return;
-      }
-      beginAttempt();
-    }
+async function initPose() {
+  try {
+    const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    const create = delegate => PoseLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task", delegate },
+      runningMode: "VIDEO", numPoses: 1,
+      minPoseDetectionConfidence: 0.45, minPosePresenceConfidence: 0.45, minTrackingConfidence: 0.45
+    });
+    try { poseLandmarker = await create("GPU"); }
+    catch (e) { poseLandmarker = await create("CPU"); hintEl.textContent = "Работаем на CPU: распознавание может быть медленнее."; }
+    statusEl.textContent = "Нейросеть готова";
+    mainBtn.disabled = false;
+    mainBtn.textContent = "Старт камеры";
+  } catch (e) {
+    statusEl.textContent = "Ошибка загрузки модели";
+    mainBtn.textContent = "Ошибка загрузки";
+    hintEl.textContent = "Проверьте интернет и обновите страницу.";
+    console.error(e);
+  }
+}
 
-    function beginAttempt() {
-      resetBall();
-      gameState = "playing";
-      overlay.style.display = "none";
-      statusEl.textContent = `${modeName()} · попытка ${attemptNumber}/2`;
-    }
+function stopCamera() {
+  running = false;
+  cancelAnimationFrame(rafId);
+  stream?.getTracks().forEach(t => t.stop());
+  stream = null;
+  video.srcObject = null;
+}
 
-    function endAttempt() {
-      if (gameState !== "playing") return;
-      gameState = "attemptEnd";
-      ball.active = false;
-      attemptScores.push(currentScore);
-      const bestThisExercise = Math.max(...attemptScores);
-      if (attemptNumber < 2) {
-        showOverlay(
-          `Попытка ${attemptNumber} завершена`,
-          `Результат: ${currentScore} ударов. Лучшая серия в упражнении: ${bestThisExercise}.`,
-          "Начать вторую попытку",
-          "Выбрать упражнение"
-        );
-      } else {
-        gameState = "exerciseEnd";
-        showOverlay(
-          "Упражнение завершено",
-          `Результаты: ${attemptScores[0]} и ${attemptScores[1]} ударов. В зачёт: ${bestThisExercise}.`,
-          "Повторить упражнение",
-          "Выбрать упражнение"
-        );
-      }
-    }
-
-    function showOverlay(title, message, mainLabel, subLabel = "") {
-      overlayTitle.textContent = title;
-      overlayText.textContent = message;
-      modeList.classList.add("hidden");
-      legPicker.classList.add("hidden");
-      mainBtn.textContent = mainLabel;
-      mainBtn.disabled = false;
-      subBtn.textContent = subLabel;
-      subBtn.classList.toggle("hidden", !subLabel);
-      overlay.style.display = "flex";
-    }
-
-    function showMenu() {
-      gameState = "menu";
-      overlayTitle.textContent = "Традиционные упражнения";
-      overlayText.textContent = "Выберите упражнение. Поставьте телефон так, чтобы обе стопы и всё тело были видны в кадре.";
-      modeList.classList.remove("hidden");
-      legPicker.classList.toggle("hidden", selectedMode === "alternate");
-      mainBtn.textContent = stream ? "Начать упражнение" : "Старт камеры";
-      mainBtn.disabled = !poseLandmarker;
-      subBtn.classList.add("hidden");
-      overlay.style.display = "flex";
-      hintEl.textContent = "Перед каждой серией игра попросит спокойно постоять для калибровки положения стоп.";
-      updateBestDisplay();
-    }
-
-    function pointSegmentDistance(px, py, ax, ay, bx, by) {
-      const abx = bx - ax, aby = by - ay;
-      const length2 = abx * abx + aby * aby;
-      if (length2 === 0) return Math.hypot(px - ax, py - ay);
-      const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / length2));
-      return Math.hypot(px - (ax + t * abx), py - (ay + t * aby));
-    }
-
-    function acceptHit(side, foot, now, nx, ny) {
-      if (gameState !== "playing" || now - lastHitAt < 260) return false;
-
-      if (selectedMode !== "alternate" && side !== selectedLeg) return false;
-      if (selectedMode === "alternate" && side !== expectedNextLeg) {
-        statusEl.textContent = `Сейчас нужна ${expectedNextLeg === "left" ? "левая" : "правая"} нога`;
-        return false;
-      }
-
-      if (selectedMode === "ground" && !foot.touchedGroundAfterHit) {
-        statusEl.textContent = "Сначала коснись пола этой ногой";
-        return false;
-      }
-
-      if (selectedMode === "air" && foot.grounded && currentScore > 0) {
-        statusEl.textContent = "Не опускай бьющую ногу на пол";
-        return false;
-      }
-
-      // Разделяем объекты сразу после контакта, чтобы мешочек не оставался
-      // внутри хитбокса и не получал повторные импульсы на каждом кадре.
-      const separation = ball.radius + foot.radius + 3;
-      ball.x = foot.x + nx * separation;
-      ball.y = foot.y + ny * separation;
-
-      // Импульс короткий: мешочек отскакивает от стопы, а не едет вместе с ней.
-      const upwardFootSpeed = Math.max(0, -foot.vy);
-      const baseLaunch = innerHeight * 1.55;
-      const speedBonus = Math.min(upwardFootSpeed * 0.10, innerHeight * 0.28);
-      ball.vy = -baseLaunch - speedBonus;
-
-      // Сохраняем лишь небольшую долю бокового движения ноги.
-      ball.vx = ball.vx * 0.12 + foot.vx * 0.035 + nx * innerWidth * 0.07;
-      ball.vx = Math.max(-innerWidth * 0.32, Math.min(innerWidth * 0.32, ball.vx));
-
-      ball.cooldown = 0.24;
-      ball.contactLocked = true;
-      ball.lockedFoot = side;
-      ball.active = true;
-      foot.touchedGroundAfterHit = false;
-      foot.liftedAfterHit = false;
-
-      if (selectedMode === "alternate") expectedNextLeg = side === "left" ? "right" : "left";
-      lastHitAt = now;
-      setScore(currentScore + 1);
-      playHitSound();
-      statusEl.textContent = `${foot.label} · ${currentScore} ударов`;
-      return true;
-    }
-
-    function checkCollisions(now) {
-      // После удара блокируем повторный контакт с той же стопой, пока
-      // мешочек физически не отойдёт от неё на безопасное расстояние.
-      if (ball.contactLocked && ball.lockedFoot) {
-        const locked = feet[ball.lockedFoot];
-        if (!locked.visible) {
-          ball.contactLocked = false;
-          ball.lockedFoot = null;
-        } else {
-          const releaseDistance = ball.r
+async function startCamera() {
+  mainBtn.disabled = true;
+  hintEl.textContent = "Запрашиваем доступ к камере…";
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") await audioCtx.resume();
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }
+    });
+    video.srcObject = stream;
+    await video.play();
+    stream.getV
