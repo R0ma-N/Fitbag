@@ -6,9 +6,9 @@
   <title>Тебек — Стопы и колени</title>
   <style>
     @font-face {
-  font-family: "TebekFont";
-  src: url("Chemal.otf") format("opentype");
-  font-display: swap;
+      font-family: "TebekFont";
+      src: url("Chemal.otf") format("opentype");
+      font-display: swap;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -174,7 +174,6 @@
       cooldown: 0
     };
 
-    // Только стопы и колени — плечи убраны
     const points = {
       leftFoot:      { type: "foot", label: "Левая стопа",   x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 36, prev: null },
       rightFoot:     { type: "foot", label: "Правая стопа",  x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 36, prev: null },
@@ -215,7 +214,7 @@
         );
         poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
             delegate: "GPU"
           },
           runningMode: "VIDEO",
@@ -258,7 +257,6 @@
       }
     });
 
-    // EMA-сглаживание
     const EMA_ALPHA = 0.4;
 
     function updatePoint(key, landmarks, idx1, idx2 = null, weight1 = 0.5) {
@@ -288,7 +286,6 @@
         }
         rawX = 1 - rawX;
 
-        // EMA-сглаживание
         if (pt.prev) {
           rawX = pt.prev.x * (1 - EMA_ALPHA) + rawX * EMA_ALPHA;
           rawY = pt.prev.y * (1 - EMA_ALPHA) + rawY * EMA_ALPHA;
@@ -303,7 +300,6 @@
         pt.visible = true;
         pt.prev = { x: rawX, y: rawY };
       } else {
-        // Откат к предыдущему кадру, если точка ненадёжна
         if (pt.prev) {
           pt.x = pt.prev.x;
           pt.y = pt.prev.y;
@@ -373,20 +369,17 @@
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Точки тела
       for (const pt of Object.values(points)) {
         if (!pt.visible) continue;
         const cx = pt.x * canvas.width;
         const cy = pt.y * canvas.height;
         const color = pt.type === "foot" ? "#00ff88" : "#00aaff";
 
-        // Заливка
         ctx.beginPath();
         ctx.arc(cx, cy, pt.radius * 0.55, 0, Math.PI * 2);
         ctx.fillStyle = color + "33";
         ctx.fill();
 
-        // Контур со свечением
         ctx.beginPath();
         ctx.arc(cx, cy, pt.radius * 0.55, 0, Math.PI * 2);
         ctx.strokeStyle = color;
@@ -396,13 +389,11 @@
         ctx.stroke();
         ctx.shadowBlur = 0;
 
-        // Подпись
         ctx.font = "12px sans-serif";
         ctx.fillStyle = color;
         ctx.fillText(pt.label, cx + 12, cy - 12);
       }
 
-      // Мяч
       const bx = ball.x * canvas.width;
       const by = ball.y * canvas.height;
       ctx.beginPath();
@@ -424,18 +415,15 @@
           if (results?.landmarks?.[0]) {
             const lm = results.landmarks[0];
 
-            // Только стопы и колени
             updatePoint("leftFoot",  lm, 27, 31, 0.5);
             updatePoint("rightFoot", lm, 28, 32, 0.5);
             updatePoint("leftKnee",  lm, 25, 23, 0.5);
             updatePoint("rightKnee", lm, 26, 24, 0.5);
 
-            // Проверка симметрии коленей
             const lk = points.leftKnee, rk = points.rightKnee;
             if (lk.visible && rk.visible) {
               const diffX = Math.abs(lk.x - rk.x);
               if (diffX > 0.35) {
-                // Колени слишком далеко друг от друга по X — считаем ненадёжными
                 lk.visible = false;
                 rk.visible = false;
               }
