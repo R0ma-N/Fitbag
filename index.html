@@ -3,8 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Footbag AR — Стопы, колени, плечи</title>
+  <title>Тебек — Стопы и колени</title>
   <style>
+    @font-face {
+      font-family: "TebekFont";
+      src: url("Chemal.otf") format("otf");
+      font-display: swap;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       background: #111;
@@ -25,7 +31,7 @@
       object-fit: cover;
       z-index: 0;
       pointer-events: none;
-      transform: scaleX(-1); /* зеркало, как фронтальная камера */
+      transform: scaleX(-1);
     }
     canvas {
       position: absolute;
@@ -70,7 +76,12 @@
       padding: 24px;
       z-index: 20;
     }
-    h1 { font-size: 28px; margin-bottom: 12px; }
+    h1 {
+      font-family: "TebekFont", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 42px;
+      margin-bottom: 12px;
+      letter-spacing: 1px;
+    }
     p { font-size: 15px; color: #ccc; max-width: 340px; line-height: 1.5; margin-bottom: 24px; }
     button {
       background: #00ff88;
@@ -97,8 +108,8 @@
   </div>
 
   <div id="overlay">
-    <h1>Footbag Camera</h1>
-    <p>Поставьте телефон так, чтобы вас было видно в полный рост. Отбивайте сокс стопами, коленями и плечами, или задерживайте на стопе (stall)!</p>
+    <h1>Тебек</h1>
+    <p>Поставьте телефон так, чтобы вас было видно в полный рост. Отбивайте мяч стопами и коленями, или задерживайте на стопе!</p>
     <button id="startBtn" disabled>Загрузка модели...</button>
   </div>
 
@@ -122,7 +133,6 @@
     let lastVideoTime = -1;
     let isRunning = false;
     let audioCtx;
-    let lastLandmarks = null;
 
     let score = 0;
     let bestScore = Number(localStorage.getItem("footbag_best") || 0);
@@ -164,13 +174,12 @@
       cooldown: 0
     };
 
+    // Только стопы и колени — плечи убраны
     const points = {
-      leftFoot:      { type: "foot",     label: "Левая стопа",   x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 36 },
-      rightFoot:     { type: "foot",     label: "Правая стопа",  x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 36 },
-      leftKnee:      { type: "knee",     label: "Левое колено",  x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 30 },
-      rightKnee:     { type: "knee",     label: "Правое колено", x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 30 },
-      leftShoulder:  { type: "shoulder", label: "Левое плечо",   x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 32 },
-      rightShoulder: { type: "shoulder", label: "Правое плечо",  x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 32 }
+      leftFoot:      { type: "foot", label: "Левая стопа",   x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 36, prev: null },
+      rightFoot:     { type: "foot", label: "Правая стопа",  x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 36, prev: null },
+      leftKnee:      { type: "knee", label: "Левое колено",  x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 30, prev: null },
+      rightKnee:     { type: "knee", label: "Правое колено", x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 30, prev: null }
     };
 
     function resetBall() {
@@ -210,7 +219,10 @@
             delegate: "GPU"
           },
           runningMode: "VIDEO",
-          numPoses: 1
+          numPoses: 1,
+          minPoseDetectionConfidence: 0.3,
+          minPosePresenceConfidence: 0.3,
+          minTrackingConfidence: 0.3
         });
         statusEl.textContent = "Нейросеть готова";
         startBtn.disabled = false;
@@ -246,21 +258,41 @@
       }
     });
 
+    // EMA-сглаживание
+    const EMA_ALPHA = 0.4;
+
     function updatePoint(key, landmarks, idx1, idx2 = null, weight1 = 0.5) {
       const p1 = landmarks[idx1];
       const p2 = idx2 !== null ? landmarks[idx2] : p1;
       const pt = points[key];
 
       const vis1 = p1.visibility ?? 1;
+      const pres1 = p1.presence ?? 1;
       const vis2 = p2.visibility ?? 1;
+      const pres2 = p2.presence ?? 1;
 
-      if (vis1 > 0.5 || vis2 > 0.5) {
-        const rawX = 1 - (idx2 !== null
-          ? p1.x * weight1 + p2.x * (1 - weight1)
-          : p1.x);
-        const rawY = idx2 !== null
-          ? p1.y * weight1 + p2.y * (1 - weight1)
-          : p1.y;
+      const reliable1 = vis1 > 0.5 && pres1 > 0.5;
+      const reliable2 = vis2 > 0.5 && pres2 > 0.5;
+
+      if (reliable1 || reliable2) {
+        let rawX, rawY;
+        if (reliable1 && reliable2 && idx2 !== null) {
+          rawX = p1.x * weight1 + p2.x * (1 - weight1);
+          rawY = p1.y * weight1 + p2.y * (1 - weight1);
+        } else if (reliable1) {
+          rawX = p1.x;
+          rawY = p1.y;
+        } else {
+          rawX = p2.x;
+          rawY = p2.y;
+        }
+        rawX = 1 - rawX;
+
+        // EMA-сглаживание
+        if (pt.prev) {
+          rawX = pt.prev.x * (1 - EMA_ALPHA) + rawX * EMA_ALPHA;
+          rawY = pt.prev.y * (1 - EMA_ALPHA) + rawY * EMA_ALPHA;
+        }
 
         pt.prevX = pt.x;
         pt.prevY = pt.y;
@@ -269,8 +301,18 @@
         pt.vx = pt.x - pt.prevX;
         pt.vy = pt.y - pt.prevY;
         pt.visible = true;
+        pt.prev = { x: rawX, y: rawY };
       } else {
-        pt.visible = false;
+        // Откат к предыдущему кадру, если точка ненадёжна
+        if (pt.prev) {
+          pt.x = pt.prev.x;
+          pt.y = pt.prev.y;
+          pt.vx = 0;
+          pt.vy = 0;
+          pt.visible = true;
+        } else {
+          pt.visible = false;
+        }
       }
     }
 
@@ -316,13 +358,13 @@
             return;
           }
 
-          const baseBounce = pt.type === "shoulder" ? -0.017 : -0.020;
+          const baseBounce = pt.type === "knee" ? -0.019 : -0.020;
           ball.vy = baseBounce - Math.min(Math.abs(pt.vy) * 0.55, 0.01);
           ball.vx = (ball.x - pt.x) * 0.16 + pt.vx * 0.45;
           ball.cooldown = 10;
           score++;
           updateScore();
-          playKickSound(pt.type === "shoulder" ? "body" : "kick");
+          playKickSound(pt.type === "knee" ? "body" : "kick");
           statusEl.textContent = `Отбит: ${pt.label}`;
         }
       }
@@ -336,8 +378,7 @@
         if (!pt.visible) continue;
         const cx = pt.x * canvas.width;
         const cy = pt.y * canvas.height;
-        const color = pt.type === "foot" ? "#00ff88" :
-                      pt.type === "knee" ? "#00aaff" : "#ff66aa";
+        const color = pt.type === "foot" ? "#00ff88" : "#00aaff";
 
         // Заливка
         ctx.beginPath();
@@ -382,14 +423,23 @@
           const results = poseLandmarker.detectForVideo(video, performance.now());
           if (results?.landmarks?.[0]) {
             const lm = results.landmarks[0];
-            lastLandmarks = lm;
 
-            updatePoint("leftFoot",       lm, 27, 31, 0.5);
-            updatePoint("rightFoot",      lm, 28, 32, 0.5);
-            updatePoint("leftKnee",       lm, 25, 23, 0.5);
-            updatePoint("rightKnee",      lm, 26, 24, 0.5);
-            updatePoint("leftShoulder",   lm, 11, 13, 0.5);
-            updatePoint("rightShoulder",  lm, 12, 14, 0.5);
+            // Только стопы и колени
+            updatePoint("leftFoot",  lm, 27, 31, 0.5);
+            updatePoint("rightFoot", lm, 28, 32, 0.5);
+            updatePoint("leftKnee",  lm, 25, 23, 0.5);
+            updatePoint("rightKnee", lm, 26, 24, 0.5);
+
+            // Проверка симметрии коленей
+            const lk = points.leftKnee, rk = points.rightKnee;
+            if (lk.visible && rk.visible) {
+              const diffX = Math.abs(lk.x - rk.x);
+              if (diffX > 0.35) {
+                // Колени слишком далеко друг от друга по X — считаем ненадёжными
+                lk.visible = false;
+                rk.visible = false;
+              }
+            }
           }
         } catch (e) {
           console.warn("detectForVideo:", e);
