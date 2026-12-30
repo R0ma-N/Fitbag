@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Тебек — версия 2.0</title>
+  <title>Тебек — версия 2.1</title>
   <style>
     @font-face {
       font-family: "TebekFont";
@@ -85,7 +85,7 @@
   </div>
 
   <div id="overlay">
-    <h1>Тебек</h1>
+    <h1>Тебек 2.1</h1>
     <h2 id="overlayTitle">Традиционные упражнения</h2>
     <p id="overlayText">Выберите упражнение. Для распознавания поставьте телефон так, чтобы обе стопы и всё тело были видны в кадре.</p>
 
@@ -163,12 +163,14 @@
 
     const ball = {
       x: 0, y: 0, vx: 0, vy: 0,
-      radius: 17,
+      radius: 14,
       gravity: 0,
       active: false,
       cooldown: 0,
       previousX: 0,
-      previousY: 0
+      previousY: 0,
+      contactLocked: false,
+      lockedFoot: null
     };
 
     const feet = {
@@ -226,7 +228,7 @@
       canvas.style.width = innerWidth + "px";
       canvas.style.height = innerHeight + "px";
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ball.gravity = innerHeight * 4.2;
+      ball.gravity = innerHeight * 5.2;
       if (ball.active) ball.radius = Math.max(14, Math.min(20, innerWidth * 0.045));
     }
     addEventListener("resize", resize);
@@ -250,11 +252,12 @@
       // Weighted toward the forefoot, where the traditional lift is usually made.
       const heel = landmarkToScreen(lm[side === "left" ? 29 : 30]);
       const toe = landmarkToScreen(lm[side === "left" ? 31 : 32]);
-      const ankle = landmarkToScreen(lm[side === "left" ? 27 : 28]);
-      if (!heel || !toe || !ankle) return null;
+      if (!heel || !toe) return null;
+      // Точка удара расположена только на стопе: без ankle (27/28)
+      // и без любых ориентиров голени или колена.
       return {
-        x: heel.x * 0.32 + toe.x * 0.58 + ankle.x * 0.10,
-        y: heel.y * 0.32 + toe.y * 0.58 + ankle.y * 0.10
+        x: heel.x * 0.30 + toe.x * 0.70,
+        y: heel.y * 0.30 + toe.y * 0.70
       };
     }
 
@@ -262,8 +265,7 @@
       for (const side of ["left", "right"]) {
         const heelIndex = side === "left" ? 29 : 30;
         const toeIndex = side === "left" ? 31 : 32;
-        const ankleIndex = side === "left" ? 27 : 28;
-        const indices = [heelIndex, toeIndex, ankleIndex];
+        const indices = [heelIndex, toeIndex];
         const reliable = indices.every(i =>
           landmarks[i] &&
           (landmarks[i].visibility ?? 1) > 0.45 &&
@@ -340,10 +342,12 @@
       ball.vy = 0;
       ball.radius = Math.max(14, Math.min(20, innerWidth * 0.045));
       ball.cooldown = 0;
+      ball.contactLocked = false;
+      ball.lockedFoot = null;
       ball.active = true;
       ball.previousX = ball.x;
       ball.previousY = ball.y;
-      ball.gravity = innerHeight * 4.2;
+      ball.gravity = innerHeight * 5.2;
       currentScore = 0;
       setScore(0);
       expectedNextLeg = selectedMode === "alternate" ? "right" : selectedLeg;
@@ -449,7 +453,7 @@
       return Math.hypot(px - (ax + t * abx), py - (ay + t * aby));
     }
 
-    function acceptHit(side, foot, now) {
+    function acceptHit(side, foot, now, nx, ny) {
       if (gameState !== "playing" || now - lastHitAt < 260) return false;
 
       if (selectedMode !== "alternate" && side !== selectedLeg) return false;
@@ -464,20 +468,33 @@
       }
 
       if (selectedMode === "air" && foot.grounded && currentScore > 0) {
-        // Для упражнения без касания пола не засчитываем удар, если нога уже опустилась.
         statusEl.textContent = "Не опускай бьющую ногу на пол";
         return false;
       }
 
-      const upSpeed = Math.max(0, -foot.vy);
-      const launchSpeed = innerHeight * 1.72 + Math.min(upSpeed * 0.18, innerHeight * 0.45);
-      ball.vy = -launchSpeed;
-      ball.vx = ball.vx * 0.22 + foot.vx * 0.10 + (ball.x - foot.x) * 0.75;
-      ball.vx = Math.max(-innerWidth * 0.48, Math.min(innerWidth * 0.48, ball.vx));
-      ball.cooldown = 0.18;
+      // Разделяем объекты сразу после контакта, чтобы мешочек не оставался
+      // внутри хитбокса и не получал повторные импульсы на каждом кадре.
+      const separation = ball.radius + foot.radius + 3;
+      ball.x = foot.x + nx * separation;
+      ball.y = foot.y + ny * separation;
+
+      // Импульс короткий: мешочек отскакивает от стопы, а не едет вместе с ней.
+      const upwardFootSpeed = Math.max(0, -foot.vy);
+      const baseLaunch = innerHeight * 1.55;
+      const speedBonus = Math.min(upwardFootSpeed * 0.10, innerHeight * 0.28);
+      ball.vy = -baseLaunch - speedBonus;
+
+      // Сохраняем лишь небольшую долю бокового движения ноги.
+      ball.vx = ball.vx * 0.12 + foot.vx * 0.035 + nx * innerWidth * 0.07;
+      ball.vx = Math.max(-innerWidth * 0.32, Math.min(innerWidth * 0.32, ball.vx));
+
+      ball.cooldown = 0.24;
+      ball.contactLocked = true;
+      ball.lockedFoot = side;
       ball.active = true;
       foot.touchedGroundAfterHit = false;
       foot.liftedAfterHit = false;
+
       if (selectedMode === "alternate") expectedNextLeg = side === "left" ? "right" : "left";
       lastHitAt = now;
       setScore(currentScore + 1);
@@ -487,30 +504,12 @@
     }
 
     function checkCollisions(now) {
-      if (ball.cooldown > 0) return;
-      for (const side of ["left", "right"]) {
-        const foot = feet[side];
-        if (!foot.visible) continue;
-        const dist = pointSegmentDistance(
-          ball.x, ball.y,
-          foot.x - foot.vx * 0.035, foot.y - foot.vy * 0.035,
-          foot.x, foot.y
-        );
-        const hitRadius = ball.radius + foot.radius;
-        if (dist <= hitRadius && (ball.vy > 0 || foot.vy < -innerHeight * 0.35)) {
-          if (acceptHit(side, foot, now)) return;
-        }
-      }
-    }
-
-    function updateBall(dt, now) {
-      if (!ball.active || gameState !== "playing") return;
-      ball.previousX = ball.x;
-      ball.previousY = ball.y;
-      ball.cooldown = Math.max(0, ball.cooldown - dt);
-
-      // Высокая гравитация и короткий импульс: тяжёлый тебек падает быстро.
-      ball.vy += ball.gravity * dt;
-      ball.x += ball.vx * dt;
-      ball.y += ball.vy * dt;
-      ball
+      // После удара блокируем повторный контакт с той же стопой, пока
+      // мешочек физически не отойдёт от неё на безопасное расстояние.
+      if (ball.contactLocked && ball.lockedFoot) {
+        const locked = feet[ball.lockedFoot];
+        if (!locked.visible) {
+          ball.contactLocked = false;
+          ball.lockedFoot = null;
+        } else {
+          const releaseDistance = ball.r
