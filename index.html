@@ -17,7 +17,7 @@ canvas{z-index:1}
 .score-val{font-size:29px;font-weight:800;color:#00e889;line-height:1.1}
 .small{font-size:12px;color:#bbb;margin-top:3px}
 #status{font-size:12px;color:#ffce58;text-align:right;max-width:48vw;line-height:1.35}
-#overlay{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:safe center;text-align:center;padding:24px 20px max(24px,env(safe-area-inset-bottom));background:rgba(10,10,14,.91);overflow-y:auto}
+#overlay{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 20px max(24px,env(safe-area-inset-bottom));background:rgba(10,10,14,.91);overflow-y:auto}
 h1{font-family:"TebekFont",-apple-system,"Segoe UI",sans-serif;font-size:42px;margin-bottom:8px;letter-spacing:1px}
 h2{font-size:20px;margin:6px 0 10px}
 p{font-size:14px;color:#ccc;max-width:390px;line-height:1.5;margin-bottom:16px}
@@ -65,7 +65,6 @@ button.secondary,.mode-option{background:rgba(255,255,255,.08);color:#fff;border
 <canvas id="canvas"></canvas>
 
 <script>
-// Показывает причину, если не загрузился сам модуль или произошёл сбой
 addEventListener("error", e => {
   const el = document.getElementById("hint");
   el.textContent = "Ошибка: " + (e.message || "не загрузился файл " + (e.target?.src || "скрипта (проверьте интернет и доступ к cdn.jsdelivr.net)"));
@@ -105,13 +104,14 @@ function setScore(value) {
 }
 const updateBest = () => { $("best").textContent = readBest(); };
 
-function playHitSound() {
+function playHitSound(strength = 0.5) {
   if (!audioCtx) return;
   const now = audioCtx.currentTime, osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
   osc.type = "triangle";
-  osc.frequency.setValueAtTime(115, now);
+  const f0 = 95 + strength * 40;
+  osc.frequency.setValueAtTime(f0, now);
   osc.frequency.exponentialRampToValueAtTime(48, now + 0.105);
-  gain.gain.setValueAtTime(0.22, now);
+  gain.gain.setValueAtTime(0.12 + strength * 0.18, now);
   gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
   osc.connect(gain); gain.connect(audioCtx.destination);
   osc.start(now); osc.stop(now + 0.12);
@@ -122,7 +122,6 @@ function resize() {
   canvas.width = Math.round(innerWidth * dpr);
   canvas.height = Math.round(innerHeight * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // Поворот экрана: уровень пола устарел, калибруем заново
   if (Math.abs(innerWidth - lastWidth) > 80 && ["prepare", "calibrating", "ready", "playing"].includes(gameState)) startRound();
   lastWidth = innerWidth;
 }
@@ -149,7 +148,6 @@ function updateFeet(lms, now) {
     const heel = toScreen(lms[i.heel]), toe = toScreen(lms[i.toe]);
     const knee = seen(lms[i.knee], 0.4) ? toScreen(lms[i.knee]) : null;
     const rawX = heel.x * 0.3 + toe.x * 0.7, rawY = heel.y * 0.3 + toe.y * 0.7;
-    // Нейросеть иногда «ставит» стопу на колено: такой кадр отбрасываем
     if (knee && shin[side] && Math.hypot(rawX - knee.x, rawY - knee.y) < shin[side] * 0.5) { hideFoot(f); continue; }
     const dt = f.t ? Math.max((now - f.t) / 1000, 0.012) : 0;
     const x = dt ? f.x * 0.52 + rawX * 0.48 : rawX;
@@ -178,6 +176,8 @@ function startRound() {
   baseline = { left: null, right: null };
   shin = { left: 0, right: 0 };
   ball.active = false;
+  ball.lockedFoot = null;
+  lastHitAt = 0;
   overlay.style.display = "none";
   setScore(0);
   $("scoreCaption").textContent = `Попытка ${attemptNumber}/2`;
@@ -195,7 +195,6 @@ function collectSamples() {
   }
 }
 
-// Таймеры работают, даже если человека нет в кадре
 function tickState(now) {
   const elapsed = now - stateStarted;
   const left = ms => Math.max(1, Math.ceil((ms - elapsed) / 1000));
@@ -227,6 +226,7 @@ function beginAttempt() {
   });
   expectedNextLeg = selectedMode === "alternate" ? "right" : selectedLeg;
   for (const s of SIDES) Object.assign(feet[s], { touched: true, lifted: false, lastRel: null });
+  lastHitAt = 0;
   gameState = "playing";
   statusEl.textContent = `Попытка ${attemptNumber}/2`;
 }
@@ -273,10 +273,10 @@ function segmentDistance(px, py, ax, ay, bx, by) {
   return Math.hypot(px - ax - t * abx, py - ay - t * aby);
 }
 
-// Мешочек у колена или голени ближе, чем у стопы: контакт не считается
+// Возвращаем false, если колено не видно — доверяем стопе.
 function nearKnee(side) {
   const f = feet[side];
-  if (!f.knee) return true; // колено не видно — нельзя убедиться, что это стопа
+  if (!f.knee) return false;
   const kneeZone = ball.radius + (shin[side] || 100) * 0.3;
   const toKnee = Math.hypot(ball.x - f.knee.x, ball.y - f.knee.y);
   const toFoot = Math.hypot(ball.x - f.x, ball.y - f.y);
@@ -293,8 +293,12 @@ function acceptHit(side, now) {
   }
   if (selectedMode === "ground" && !f.touched) { statusEl.textContent = "Сначала коснись пола этой ногой"; return; }
 
+  // Нормируем силу удара
+  const footSpeedNorm = Math.max(0, -f.vy) / innerHeight;
+  const strength = Math.min(footSpeedNorm * 2.5, 1);
+
   ball.y = f.y - f.b - ball.radius - 3;
-  ball.vy = -innerHeight * 1.55 - Math.min(Math.max(0, -f.vy) * 0.1, innerHeight * 0.28);
+  ball.vy = -innerHeight * (1.55 + Math.min(footSpeedNorm * 0.12, 0.35));
   const offset = Math.max(-1, Math.min(1, (ball.x - f.x) / (f.a + ball.radius)));
   ball.vx = Math.max(-innerWidth * 0.32, Math.min(innerWidth * 0.32, ball.vx * 0.12 + f.vx * 0.035 + offset * innerWidth * 0.07));
   ball.cooldown = 0.24;
@@ -303,7 +307,7 @@ function acceptHit(side, now) {
   if (selectedMode === "alternate") expectedNextLeg = side === "left" ? "right" : "left";
   lastHitAt = now;
   setScore(currentScore + 1);
-  playHitSound();
+  playHitSound(strength);
   statusEl.textContent = `${f.label} · ${currentScore}`;
 }
 
@@ -315,13 +319,11 @@ function checkCollisions(now) {
   for (const side of SIDES) {
     const f = feet[side];
     if (!f.visible) continue;
-    // Положение мешочка относительно стопы в осях эллипса
     const c = Math.cos(f.angle), s = Math.sin(f.angle), dx = ball.x - f.x, dy = ball.y - f.y;
     const rel = { x: (dx * c + dy * s) / (f.a + ball.radius), y: (dy * c - dx * s) / (f.b + ball.radius) };
     const prev = f.lastRel || rel;
     f.lastRel = rel;
     if (ball.cooldown > 0 || ball.lockedFoot) continue;
-    // Проверяем весь путь между кадрами, чтобы мешочек не пролетал насквозь
     if (segmentDistance(0, 0, prev.x, prev.y, rel.x, rel.y) > 1) continue;
     const approaching = ball.vy - f.vy > 35;
     if (approaching && !nearKnee(side)) acceptHit(side, now);
@@ -360,8 +362,8 @@ function draw(now) {
     ctx.fillStyle = "#987044"; ctx.fill();
     ctx.lineWidth = 1.5; ctx.strokeStyle = "#d1ad7d"; ctx.stroke();
   }
-  if (gameState === "prepare" || gameState === "ready") {
-    const total = gameState === "prepare" ? PREPARE_MS : READY_MS;
+  if (gameState === "prepare" || gameState === "ready" || gameState === "calibrating") {
+    const total = gameState === "prepare" ? PREPARE_MS : gameState === "calibrating" ? CALIBRATE_MS : READY_MS;
     ctx.font = "800 96px sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fff";
     ctx.fillText(Math.max(1, Math.ceil((total - (now - stateStarted)) / 1000)), innerWidth / 2, innerHeight * 0.4);
     ctx.textAlign = "start";
@@ -425,4 +427,62 @@ function stopCamera() {
 }
 
 async function startCamera() {
-  mainBtn.disa
+  mainBtn.disabled = true;
+  hintEl.textContent = "Запрашиваем доступ к камере…";
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") await audioCtx.resume();
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } }
+    });
+    video.srcObject = stream;
+    await video.play();
+    stream.getVideoTracks()[0].addEventListener("ended", () => {
+      stopCamera();
+      showMenu();
+      hintEl.textContent = "Камера отключена. Разрешите доступ и запустите снова.";
+    });
+    running = true;
+    lastFrameTime = 0;
+    lastVideoTime = -1;
+    rafId = requestAnimationFrame(loop);
+    startRound();
+  } catch (e) {
+    console.error(e);
+    stopCamera();
+    hintEl.textContent = "Не удалось открыть камеру. Нужен HTTPS и разрешение браузера на камеру.";
+    mainBtn.disabled = false;
+    mainBtn.textContent = "Попробовать снова";
+  }
+}
+
+document.querySelectorAll(".mode-option").forEach(button => button.addEventListener("click", () => {
+  selectedMode = button.dataset.mode;
+  document.querySelectorAll(".mode-option").forEach(b => b.classList.toggle("selected", b === button));
+  legPicker.classList.toggle("hidden", selectedMode === "alternate");
+  updateBest();
+}));
+function selectLeg(leg) {
+  selectedLeg = leg;
+  $("leftBtn").classList.toggle("selected", leg === "left");
+  $("rightBtn").classList.toggle("selected", leg === "right");
+  updateBest();
+}
+$("leftBtn").addEventListener("click", () => selectLeg("left"));
+$("rightBtn").addEventListener("click", () => selectLeg("right"));
+
+mainBtn.addEventListener("click", () => {
+  if (gameState === "attemptEnd") attemptNumber = 2;
+  else { attemptNumber = 1; attemptScores = []; }
+  if (stream) startRound(); else startCamera();
+});
+subBtn.addEventListener("click", showMenu);
+
+addEventListener("pagehide", () => { stopCamera(); showMenu(); });
+resize();
+showMenu();
+initPose();
+</script>
+</body>
+</html>
