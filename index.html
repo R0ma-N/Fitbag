@@ -174,12 +174,16 @@
       cooldown: 0
     };
 
+    // Хитбоксы уменьшены
     const points = {
-      leftFoot:      { type: "foot", label: "Левая стопа",   x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 36, prev: null },
-      rightFoot:     { type: "foot", label: "Правая стопа",  x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 36, prev: null },
-      leftKnee:      { type: "knee", label: "Левое колено",  x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 30, prev: null },
-      rightKnee:     { type: "knee", label: "Правое колено", x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 30, prev: null }
+      leftFoot:      { type: "foot", label: "Левая стопа",   x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 22, prev: null },
+      rightFoot:     { type: "foot", label: "Правая стопа",  x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 22, prev: null },
+      leftKnee:      { type: "knee", label: "Левое колено",  x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 18, prev: null },
+      rightKnee:     { type: "knee", label: "Правое колено", x: 0, y: 0, prevX: 0, prevY: 0, vx: 0, vy: 0, visible: false, radius: 18, prev: null }
     };
+
+    const EMA_ALPHA = 0.4;
+    const KNEE_OFFSET_Y = 0.06; // сдвиг коленей ниже
 
     function resetBall() {
       ball.x = 0.35 + Math.random() * 0.3;
@@ -257,8 +261,6 @@
       }
     });
 
-    const EMA_ALPHA = 0.4;
-
     function updatePoint(key, landmarks, idx1, idx2 = null, weight1 = 0.5) {
       const p1 = landmarks[idx1];
       const p2 = idx2 !== null ? landmarks[idx2] : p1;
@@ -285,6 +287,11 @@
           rawY = p2.y;
         }
         rawX = 1 - rawX;
+
+        // Принудительный сдвиг коленей ниже — до EMA
+        if (key.includes("Knee")) {
+          rawY += KNEE_OFFSET_Y;
+        }
 
         if (pt.prev) {
           rawX = pt.prev.x * (1 - EMA_ALPHA) + rawX * EMA_ALPHA;
@@ -343,9 +350,10 @@
         const dist = Math.hypot(ball.x - pt.x, ball.y - pt.y);
 
         if (dist < hitRadius && (ball.vy > 0 || pt.vy < -0.012)) {
-          const speed = Math.hypot(pt.vx, pt.vy);
+          const bodySpeed = Math.hypot(pt.vx, pt.vy);
 
-          if (pt.type === "foot" && speed < 0.008 && ball.vy > 0) {
+          // STALL только на стопах при спокойной ноге
+          if (pt.type === "foot" && bodySpeed < 0.008 && ball.vy > 0) {
             ball.stalledOn = key;
             ball.vx = 0;
             ball.vy = 0;
@@ -354,9 +362,17 @@
             return;
           }
 
-          const baseBounce = pt.type === "knee" ? -0.019 : -0.020;
-          ball.vy = baseBounce - Math.min(Math.abs(pt.vy) * 0.55, 0.01);
-          ball.vx = (ball.x - pt.x) * 0.16 + pt.vx * 0.45;
+          // Отскок с учётом силы удара
+          const baseBounce = pt.type === "knee" ? -0.016 : -0.018;
+          const speedBoost = Math.min(bodySpeed * 0.8, 0.025);
+
+          ball.vy = baseBounce - speedBoost;
+          ball.vx = (ball.x - pt.x) * 0.16 + pt.vx * 0.6;
+
+          if (bodySpeed > 0.02) {
+            ball.vx += (Math.random() - 0.5) * 0.004;
+          }
+
           ball.cooldown = 10;
           score++;
           updateScore();
