@@ -61,13 +61,7 @@
     }
     button:disabled { background: #555; color: #999; box-shadow: none; }
     #hint { margin-top: 14px; font-size: 12px; color: #999; min-height: 18px; }
-    #tune {
-      position: absolute; left: 16px; bottom: max(16px, env(safe-area-inset-bottom));
-      z-index: 10; background: rgba(0,0,0,.62); padding: 9px 14px;
-      border-radius: 14px; font-size: 13px;
-    }
-    #tune label { display: block; margin-top: 8px; }
-    #tune input { vertical-align: middle; }
+    #version { margin-top: 14px; font-size: 12px; color: #999; }
   </style>
 </head>
 <body>
@@ -79,17 +73,12 @@
     <div class="badge" id="status">Загрузка нейросети...</div>
   </div>
 
-  <details id="tune">
-    <summary>Коллайдер</summary>
-    <label>Ширина <input id="width" type="range" min="16" max="60" step="2"></label>
-    <label>Длина <input id="lengthScale" type="range" min="1" max="1.8" step="0.05"></label>
-  </details>
-
   <div id="overlay">
     <h1>Тебек</h1>
     <p>Поставьте телефон так, чтобы вас было видно в полный рост. Отбивайте мешочек стопами.</p>
     <button id="startBtn" disabled>Загрузка модели...</button>
     <div id="hint"></div>
+    <div id="version">Версия 2.1</div>
   </div>
 
   <video id="video" playsinline muted></video>
@@ -142,18 +131,16 @@
       restitution: 0.3,      // упругость мягкого мешочка при ударе
       footInfluence: 1.0,    // доля скорости стопы, передаваемая по нормали
       friction: 0.25,        // потеря касательной скорости при ударе
-      sideFactor: 0.75,      // ослабление горизонтального разлёта
+      sideFactor: 0.5,       // ослабление горизонтального разлёта
       kickMinSpeed: 150,     // px/s: медленнее — не удар, а соскальзывание
       gravity: 1650,         // px/s²
       minBounce: 380,        // минимальная скорость отскока после удара
       separation: 120,       // минимум, на который мешочек быстрее стопы
-      maxUp: 1100, maxSide: 500, hardMax: 1400,
+      maxUp: 1100, maxSide: 420, hardMax: 1400,
       releaseGap: 6,         // px: зазор, после которого возможен новый удар
       hitInterval: 0.1,      // с: пауза между двумя очками
       slideMinNx: 0.5, slideSpeed: 250,
-      width: 30,             // ширина коллайдера, px (ползунок)
-      lengthScale: 1.2,      // запас длины (ползунок)
-      minLength: 50          // px: чтобы носок «на камеру» не схлопывал коллайдер
+      footRadius: 25          // радиус круглой зоны стопы, px
     };
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -208,18 +195,18 @@
 
     function drawFootGeometry() {
       for (const foot of Object.values(footGeometry)) {
-        const b = foot.box;
-        if (b) {
-          ctx.save();
-          ctx.translate(b.x, b.y);
-          ctx.rotate(b.angle);
-          ctx.strokeStyle = "#000";
-          ctx.lineWidth = 6;
-          ctx.strokeRect(-b.hl, -b.hw, b.hl * 2, b.hw * 2);
-          ctx.strokeStyle = foot.color;
-          ctx.lineWidth = 3;
-          ctx.strokeRect(-b.hl, -b.hw, b.hl * 2, b.hw * 2);
-          ctx.restore();
+        const z = foot.box;
+        if (z) {
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, CFG.footRadius * 0.55, 0, Math.PI * 2);
+          ctx.fillStyle = "#00ff8833";
+          ctx.fill();
+          ctx.strokeStyle = "#00ff88";
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.font = "12px sans-serif";
+          ctx.fillStyle = "#00ff88";
+          ctx.fillText(foot.label, z.x + 12, z.y - 10);
         }
         const { ankle, heel, toe } = foot.points;
         ctx.strokeStyle = foot.color;
@@ -253,16 +240,6 @@
           ctx.fillText(letter, p.x + 8, p.y + 14);
         }
       }
-    }
-
-    for (const key of ["width", "lengthScale"]) {
-      const input = document.getElementById(key);
-      try { const v = Number(localStorage.getItem("tebek_" + key)); if (v) CFG[key] = v; } catch (e) {}
-      input.value = CFG[key];
-      input.addEventListener("input", () => {
-        CFG[key] = Number(input.value);
-        try { localStorage.setItem("tebek_" + key, input.value); } catch (e) {}
-      });
     }
 
     function playKickSound() {
@@ -341,78 +318,51 @@
       };
     }
 
-    // Прямоугольник вдоль стопы: ось от пятки (или голеностопа) к носку.
-    function buildBox(p) {
-      const tail = p.heel || p.ankle, toe = p.toe;
-      if (!tail || !toe) return null;
-      const len = Math.hypot(toe.x - tail.x, toe.y - tail.y);
-      if (len < 8) return null;
-      let x = (tail.x + toe.x) / 2, y = (tail.y + toe.y) / 2;
-      if (p.heel && p.ankle) { x += (p.ankle.x - x) * 0.2; y += (p.ankle.y - y) * 0.2; }
-      return { x, y, angle: Math.atan2(toe.y - tail.y, toe.x - tail.x),
-        hl: Math.max(CFG.minLength, len * CFG.lengthScale) / 2, hw: CFG.width / 2 };
+    // Круг посередине между голеностопом и носком (или на видимой из двух точек).
+    function buildZone(p) {
+      const a = p.ankle || p.toe, b = p.toe || p.ankle;
+      return a ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null;
     }
 
-    // Новое положение коллайдера и его линейная и угловая скорость.
+    // Новое положение зоны и её скорость.
     function updateCollider(foot, dt) {
-      const box = buildBox(foot.points);
+      const zone = buildZone(foot.points);
       const old = foot.box;
-      foot.box = box;
-      if (!box || !old) {
-        foot.from = box; foot.vx = foot.vy = foot.w = foot.peakUp = 0;
-        if (!box) foot.contact = false;
+      foot.box = zone;
+      if (!zone || !old) {
+        foot.from = zone; foot.vx = foot.vy = foot.peakUp = 0;
+        if (!zone) foot.contact = false;
         return;
       }
-      let da = Math.atan2(Math.sin(box.angle - old.angle), Math.cos(box.angle - old.angle));
-      if (Math.abs(da) > Math.PI / 2) da = 0;
       const t = Math.max(dt, 0.008);
-      foot.from = { ...old, angle: box.angle - da };
-      foot.vx = clamp((box.x - old.x) / t, -2000, 2000);
-      foot.vy = clamp((box.y - old.y) / t, -2000, 2000);
-      foot.w = clamp(da / t, -15, 15);
+      foot.from = old;
+      foot.vx = clamp((zone.x - old.x) / t, -2000, 2000);
+      foot.vy = clamp((zone.y - old.y) / t, -2000, 2000);
       foot.peakUp = Math.max(0, -foot.vy, (foot.peakUp || 0) * 0.6);
     }
 
-    // Пересечение круга с повёрнутым прямоугольником: нормаль и ближайшая точка.
-    function contactWith(box, vrx, vry) {
-      const ux = Math.cos(box.angle), uy = Math.sin(box.angle);
-      const dx = ball.x - box.x, dy = ball.y - box.y;
-      const lx = dx * ux + dy * uy, ly = -dx * uy + dy * ux;
-      let cx = clamp(lx, -box.hl, box.hl), cy = clamp(ly, -box.hw, box.hw);
-      let nx = lx - cx, ny = ly - cy;
-      let dist = Math.hypot(nx, ny);
-      if (dist > 0) { nx /= dist; ny /= dist; }
-      else {
-        // Центр внутри: выходим через грань, с которой пришёл мешочек.
-        const rx = vrx * ux + vry * uy, ry = -vrx * uy + vry * ux;
-        const faces = [[1, 0, box.hl - lx], [-1, 0, box.hl + lx], [0, 1, box.hw - ly], [0, -1, box.hw + ly]];
-        faces.sort((a, b) => (a[2] - (a[0] * -rx + a[1] * -ry) * 0.03) - (b[2] - (b[0] * -rx + b[1] * -ry) * 0.03));
-        [nx, ny] = faces[0];
-        if (nx) cx = nx * box.hl; else cy = ny * box.hw;
-      }
-      return {
-        dist, gap: dist - ball.radius,
-        nx: nx * ux - ny * uy, ny: nx * uy + ny * ux,
-        px: box.x + cx * ux - cy * uy, py: box.y + cx * uy + cy * ux
-      };
+    // Пересечение двух кругов: нормаль и точка на поверхности стопы.
+    function contactWith(zone) {
+      const dx = ball.x - zone.x, dy = ball.y - zone.y;
+      const dist = Math.hypot(dx, dy);
+      const nx = dist ? dx / dist : 0, ny = dist ? dy / dist : -1;
+      return { gap: dist - ball.radius - CFG.footRadius, nx, ny,
+        px: zone.x + nx * CFG.footRadius, py: zone.y + ny * CFG.footRadius };
     }
 
-    // Скорость точки стопы = поступательная + вращательная.
-    function pointVelocity(foot, box, px, py) {
-      const x = foot.vx - foot.w * (py - box.y);
-      let y = foot.vy + foot.w * (px - box.x);
+    function pointVelocity(foot) {
       // Касание часто совпадает с концом маха — учитываем недавний пик.
-      if (foot.peakUp > CFG.kickMinSpeed) y = Math.min(y, -foot.peakUp);
-      return { x, y };
+      const y = foot.peakUp > CFG.kickMinSpeed ? Math.min(foot.vy, -foot.peakUp) : foot.vy;
+      return { x: foot.vx, y };
     }
 
     function collide(foot, box) {
-      let c = contactWith(box, ball.vx - foot.vx, ball.vy - foot.vy);
+      const c = contactWith(box);
       if (c.gap >= 0) {
         if (c.gap > CFG.releaseGap) foot.contact = false;
         return;
       }
-      const vp = pointVelocity(foot, box, c.px, c.py);
+      const vp = pointVelocity(foot);
       // Страховка: лежит на стопах дольше 0,4 с — пропускаем вниз, без удержания.
       const active = c.nx * vp.x + c.ny * vp.y > CFG.kickMinSpeed;
       if (active) ball.rest = 0;
@@ -478,8 +428,7 @@
     }
 
     function lerpBox(a, b, t) {
-      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
-        angle: a.angle + (b.angle - a.angle) * t, hl: b.hl, hw: b.hw };
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
     }
 
     // Мелкие подшаги: ни мешочек, ни стопа не проскакивают друг сквозь друга.
@@ -488,7 +437,7 @@
       let travel = Math.hypot(ball.vx, ball.vy) * dt;
       for (const f of feet) {
         const a = f.from || f.box, b = f.box;
-        travel = Math.max(travel, Math.hypot(b.x - a.x, b.y - a.y) + Math.abs(b.angle - a.angle) * b.hl);
+        travel = Math.max(travel, Math.hypot(b.x - a.x, b.y - a.y));
       }
       const n = clamp(Math.ceil(travel / 6), 1, 60);
       const h = dt / n;
@@ -506,8 +455,8 @@
         // Время покоя растёт при касании и быстро сбрасывается после отделения.
         ball.rest = ball.touched ? ball.rest + h : Math.max(0, ball.rest - h * 3);
         // Зажат между двумя стопами: выносим вверх, чтобы не застрял.
-        if (ball.rest <= 0.4 && boxes.length > 1 && boxes.every(([, box]) => contactWith(box, 0, 0).gap < -1)) {
-          ball.y = Math.min(...boxes.map(([, b]) => b.y - Math.abs(Math.sin(b.angle)) * b.hl - Math.abs(Math.cos(b.angle)) * b.hw)) - ball.radius - 1;
+        if (ball.rest <= 0.4 && boxes.length > 1 && boxes.every(([, box]) => contactWith(box).gap < -1)) {
+          ball.y = Math.min(...boxes.map(([, b]) => b.y)) - CFG.footRadius - ball.radius - 1;
         }
 
         if (ball.x < ball.radius) { ball.x = ball.radius; ball.vx = Math.abs(ball.vx) * 0.28; }
