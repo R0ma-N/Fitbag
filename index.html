@@ -351,9 +351,46 @@
       ball.y = pt.y + ny * gap;
     }
 
+    const KICK_MIN_SPEED = 150; // px/s вверх: медленнее — это не удар, а дрожание или покой
+    const SLIDE_MIN_NX = 0.5;   // не даём мешочку балансировать на макушке стопы
+    const SLIDE_MIN_SPEED = 150;
+
+    function upwardSpeed(pt) {
+      return Math.max(0, -pt.vy, pt.peakUp || 0);
+    }
+
+    // Контакт без удара: гасим движение в стопу и даём мешочку скатиться.
+    function slideOff(pt, dx, dy) {
+      const dist = Math.hypot(dx, dy) || 1;
+      let nx = dx / dist, ny = dy / dist;
+      const side = Math.sign(dx) || Math.sign(ball.vx) || (Math.random() < 0.5 ? -1 : 1);
+      if (ny < 0 && Math.abs(nx) < SLIDE_MIN_NX) {
+        nx = side * SLIDE_MIN_NX;
+        ny = -Math.sqrt(1 - nx * nx);
+      }
+      const gap = ball.radius + pt.radius + 0.5;
+      ball.x = Math.max(ball.radius, Math.min(window.innerWidth - ball.radius, pt.x + nx * gap));
+      ball.y = pt.y + ny * gap;
+
+      const into = ball.vx * nx + ball.vy * ny;
+      if (into < 0) {
+        ball.vx -= into * nx;
+        ball.vy -= into * ny;
+      }
+      if (ny < 0) {
+        // Касательная, направленная вниз по склону.
+        const tx = -ny * side, ty = Math.abs(nx);
+        const along = ball.vx * tx + ball.vy * ty;
+        if (along < SLIDE_MIN_SPEED) {
+          ball.vx += (SLIDE_MIN_SPEED - along) * tx;
+          ball.vy += (SLIDE_MIN_SPEED - along) * ty;
+        }
+      }
+    }
+
     function registerHit(pt) {
       // Быстрый отскок. Движение стопы вверх добавляет силу.
-      const upwardKick = Math.max(0, -pt.vy, pt.peakUp || 0);
+      const upwardKick = upwardSpeed(pt);
       // Мешочек вылетает быстрее стопы, чтобы она его не догоняла.
       ball.vy = -Math.min(1100, 360 + Math.max(0, upwardKick - 80) * 0.9);
       ball.vx = ball.vx * 0.28 + pt.vx * 0.16 + (ball.x - pt.x) * 1.0;
@@ -384,7 +421,9 @@
 
         if (pt.touching) {
           // Контакт уже засчитан: без повторного счёта, только не даём застрять.
-          if (inside) {
+          if (inside && -pt.vy < KICK_MIN_SPEED) {
+            slideOff(pt, dx, dy);
+          } else if (inside) {
             pushOut(pt, dx, dy);
             ball.vy = Math.max(-1100, Math.min(ball.vy, pt.vy - 120));
           } else if (Math.hypot(dx, dy) > reach + 6) {
@@ -405,7 +444,11 @@
           dy = sy + my * t;
         }
 
-        // Контакт учитывается, когда мешочек падает или стопа движется вверх.
+        // Удар засчитывается только при махе стопы вверх.
+        if (upwardSpeed(pt) < KICK_MIN_SPEED) {
+          slideOff(pt, dx, dy);
+          continue;
+        }
         if (ball.vy > 0 || pt.vy < -100) {
           pushOut(pt, dx, dy);
           registerHit(pt);
