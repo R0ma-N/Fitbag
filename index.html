@@ -101,6 +101,7 @@
     let animationId = 0;
     let lastVideoTime = -1;
     let lastFrameTime = 0;
+    let lastPoseTime = 0;
     let audioCtx = null;
     let score = 0;
     let bestScore = 0;
@@ -236,8 +237,11 @@
       const oldX = pt.x;
       const oldY = pt.y;
       if (pt.prev) {
-        raw.x = pt.x * (1 - EMA_ALPHA) + raw.x * EMA_ALPHA;
-        raw.y = pt.y * (1 - EMA_ALPHA) + raw.y * EMA_ALPHA;
+        // Чем быстрее движется стопа, тем слабее сглаживание и меньше отставание.
+        const speed = Math.hypot(raw.x - oldX, raw.y - oldY) / Math.max(dt, 0.008);
+        const alpha = Math.min(0.85, EMA_ALPHA + Math.max(0, speed - 200) / 1500);
+        raw.x = pt.x * (1 - alpha) + raw.x * alpha;
+        raw.y = pt.y * (1 - alpha) + raw.y * alpha;
         pt.vx = (raw.x - oldX) / Math.max(dt, 0.008);
         pt.vy = (raw.y - oldY) / Math.max(dt, 0.008);
       } else {
@@ -267,7 +271,8 @@
     function registerHit(pt) {
       // Быстрый отскок. Движение стопы вверх добавляет силу.
       const upwardKick = Math.max(0, -pt.vy);
-      ball.vy = -(480 + Math.min(upwardKick * 0.3, 300));
+      // Мешочек вылетает быстрее стопы, чтобы она его не догоняла.
+      ball.vy = -Math.min(1100, Math.max(480 + Math.min(upwardKick * 0.3, 300), upwardKick + 150));
       ball.vx = ball.vx * 0.28 + pt.vx * 0.16 + (ball.x - pt.x) * 1.0;
       // Ограничиваем боковую скорость, чтобы мешочек не улетал как воздушный шар.
       ball.vx = Math.max(-420, Math.min(420, ball.vx));
@@ -298,7 +303,7 @@
           // Контакт уже засчитан: без повторного счёта, только не даём застрять.
           if (inside) {
             pushOut(pt, dx, dy);
-            ball.vy = Math.max(-900, Math.min(ball.vy, pt.vy - 120));
+            ball.vy = Math.max(-1100, Math.min(ball.vy, pt.vy - 120));
           } else if (Math.hypot(dx, dy) > reach + 6) {
             pt.touching = false;
           }
@@ -408,12 +413,15 @@
 
       if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
         lastVideoTime = video.currentTime;
+        // Скорость стопы считаем по интервалу между кадрами камеры, а не экрана.
+        const poseDt = lastPoseTime ? Math.min((now - lastPoseTime) / 1000, 0.1) : 1 / 30;
+        lastPoseTime = now;
         try {
           const results = poseLandmarker.detectForVideo(video, now);
           const lm = results?.landmarks?.[0];
           if (lm) {
-            updatePoint("leftFoot", lm, 27, 31, 0.5, dt);
-            updatePoint("rightFoot", lm, 28, 32, 0.5, dt);
+            updatePoint("leftFoot", lm, 27, 31, 0.5, poseDt);
+            updatePoint("rightFoot", lm, 28, 32, 0.5, poseDt);
           } else {
             for (const pt of Object.values(points)) {
               pt.visible = false; pt.prev = null; pt.vx = 0; pt.vy = 0;
@@ -505,6 +513,7 @@
         overlay.style.display = "none";
         isRunning = true;
         lastFrameTime = 0;
+        lastPoseTime = 0;
         lastVideoTime = -1;
         resetBall();
         animationId = requestAnimationFrame(loop);
