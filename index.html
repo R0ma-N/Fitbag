@@ -65,12 +65,16 @@
     #version { margin-top: 14px; font-size: 12px; color: #999; }
     #tune {
       position: absolute; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom));
-      max-width: 360px; z-index: 10; background: rgba(0,0,0,.62); padding: 9px 14px;
+      max-width: 360px; max-height: 60%; overflow-y: auto; z-index: 10; background: rgba(0,0,0,.62); padding: 9px 14px;
       border-radius: 14px; font-size: 13px;
     }
     #tune label { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
     #tune input { flex: 1; min-width: 0; }
     #values { display: block; margin-top: 8px; user-select: text; -webkit-user-select: text; }
+    #preview { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: #aaa; }
+    #preview i { flex: none; border-radius: 50%; }
+    #footPreview { border: 2.5px solid #00ff88; background: #00ff8833; }
+    #ballPreview { width: 38px; height: 38px; background: #b98a55; }
   </style>
 </head>
 <body>
@@ -87,6 +91,11 @@
     <label>Разброс <input id="spread" type="range" min="0" max="1" step="0.05"> <b></b></label>
     <label>Слабый удар <input id="minBounce" type="range" min="300" max="900" step="10"> <b></b></label>
     <label>Макс. скорость <input id="maxSpeed" type="range" min="500" max="1400" step="10"> <b></b></label>
+    <label>Размер стопы <input id="footRadius" type="range" min="15" max="60" step="1"> <b></b></label>
+    <label>Гравитация <input id="gravity" type="range" min="900" max="2400" step="50"> <b></b></label>
+    <label>Порог удара <input id="kickMinSpeed" type="range" min="50" max="400" step="10"> <b></b></label>
+    <label>Сила маха <input id="footInfluence" type="range" min="0.8" max="2" step="0.05"> <b></b></label>
+    <div id="preview"><i id="footPreview"></i><i id="ballPreview"></i><span>стопа и мешочек в масштабе 1:1</span></div>
     <code id="values"></code>
   </details>
 
@@ -95,7 +104,7 @@
     <p>Поставьте телефон так, чтобы вас было видно в полный рост. Отбивайте мешочек стопами.</p>
     <button id="startBtn" disabled>Загрузка модели...</button>
     <div id="hint"></div>
-    <div id="version">Версия 2.2</div>
+    <div id="version">Версия 2.4</div>
   </div>
 
   <video id="video" playsinline muted></video>
@@ -204,7 +213,7 @@
         const z = foot.box;
         if (z) {
           ctx.beginPath();
-          ctx.arc(z.x, z.y, CFG.footRadius * 0.55, 0, Math.PI * 2);
+          ctx.arc(z.x, z.y, CFG.footRadius, 0, Math.PI * 2);
           ctx.fillStyle = "#00ff8833";
           ctx.fill();
           ctx.strokeStyle = "#00ff88";
@@ -212,22 +221,24 @@
           ctx.stroke();
           ctx.font = "12px sans-serif";
           ctx.fillStyle = "#00ff88";
-          ctx.fillText(foot.label, z.x + 12, z.y - 10);
+          ctx.fillText(foot.label, z.x + CFG.footRadius + 4, z.y - 10);
         }
       }
     }
 
     // Значения хранятся отдельно для каждой версии, чтобы не перекрывать новый код.
-    const sliderKeys = ["spread", "minBounce", "maxSpeed"];
+    const sliderKeys = ["spread", "minBounce", "maxSpeed", "footRadius", "gravity", "kickMinSpeed", "footInfluence"];
     function showValues() {
+      const preview = document.getElementById("footPreview");
+      preview.style.width = preview.style.height = CFG.footRadius * 2 + "px";
       document.getElementById("values").textContent =
         sliderKeys.map(k => `${k}: ${CFG[k]},`).join(" ");
     }
     for (const key of sliderKeys) {
       const input = document.getElementById(key);
-      const store = "tebek_2.2_" + key;
+      const store = "tebek_2.4_" + key;
       try {
-        const saved = localStorage.getItem(store);
+        const saved = localStorage.getItem(store) ?? localStorage.getItem("tebek_2.3_" + key) ?? localStorage.getItem("tebek_2.2_" + key);
         if (saved !== null) CFG[key] = Number(saved);
       } catch (e) {}
       input.value = CFG[key];
