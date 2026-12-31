@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Тебек — Стопы</title>
   <style>
@@ -62,6 +63,14 @@
     button:disabled { background: #555; color: #999; box-shadow: none; }
     #hint { margin-top: 14px; font-size: 12px; color: #999; min-height: 18px; }
     #version { margin-top: 14px; font-size: 12px; color: #999; }
+    #tune {
+      position: absolute; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom));
+      max-width: 360px; z-index: 10; background: rgba(0,0,0,.62); padding: 9px 14px;
+      border-radius: 14px; font-size: 13px;
+    }
+    #tune label { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+    #tune input { flex: 1; min-width: 0; }
+    #values { display: block; margin-top: 8px; user-select: text; -webkit-user-select: text; }
   </style>
 </head>
 <body>
@@ -73,12 +82,20 @@
     <div class="badge" id="status">Загрузка нейросети...</div>
   </div>
 
+  <details id="tune">
+    <summary>Настройки удара</summary>
+    <label>Разброс <input id="spread" type="range" min="0" max="1" step="0.05"> <b></b></label>
+    <label>Слабый удар <input id="minBounce" type="range" min="300" max="900" step="10"> <b></b></label>
+    <label>Макс. скорость <input id="maxSpeed" type="range" min="500" max="1400" step="10"> <b></b></label>
+    <code id="values"></code>
+  </details>
+
   <div id="overlay">
     <h1>Тебек</h1>
     <p>Поставьте телефон так, чтобы вас было видно в полный рост. Отбивайте мешочек стопами.</p>
     <button id="startBtn" disabled>Загрузка модели...</button>
     <div id="hint"></div>
-    <div id="version">Версия 2.1</div>
+    <div id="version">Версия 2.2</div>
   </div>
 
   <video id="video" playsinline muted></video>
@@ -131,12 +148,13 @@
       restitution: 0.3,      // упругость мягкого мешочка при ударе
       footInfluence: 1.0,    // доля скорости стопы, передаваемая по нормали
       friction: 0.25,        // потеря касательной скорости при ударе
-      sideFactor: 0.5,       // ослабление горизонтального разлёта
       kickMinSpeed: 150,     // px/s: медленнее — не удар, а соскальзывание
       gravity: 1650,         // px/s²
-      minBounce: 380,        // минимальная скорость отскока после удара
+      // Три настройки с ползунками:
+      spread: 0.25,          // разброс влево-вправо после удара (0..1)
+      minBounce: 560,        // px/s: отскок от слабого удара
+      maxSpeed: 950,         // px/s: предел скорости отскока
       separation: 120,       // минимум, на который мешочек быстрее стопы
-      maxUp: 1100, maxSide: 420, hardMax: 1400,
       releaseGap: 6,         // px: зазор, после которого возможен новый удар
       hitInterval: 0.1,      // с: пауза между двумя очками
       slideMinNx: 0.5, slideSpeed: 250,
@@ -148,15 +166,13 @@
 
     // Геометрия стоп: только визуализация и расчёт, на столкновения не влияет.
     const footGeometry = {
-      left:  { label: "Левая стопа", ids: { ankle: 27, heel: 29, toe: 31 }, color: "#ff8a3d", points: {}, valid: false },
-      right: { label: "Правая стопа", ids: { ankle: 28, heel: 30, toe: 32 }, color: "#d86bff", points: {}, valid: false }
+      left:  { label: "Левая стопа", ids: { ankle: 27, toe: 31 }, points: {} },
+      right: { label: "Правая стопа", ids: { ankle: 28, toe: 32 }, points: {} }
     };
-    const MIN_FOOT_LENGTH_PX = 18; // короче — направление слишком шумное
 
     function resetFootGeometry() {
       for (const foot of Object.values(footGeometry)) {
         foot.points = {};
-        foot.valid = false;
         foot.box = foot.from = null;
         foot.contact = false;
       }
@@ -179,16 +195,6 @@
           foot.points[name] = raw;
         }
 
-        // Направление стопы: от пятки к носку.
-        const { heel, toe } = foot.points;
-        const length = heel && toe ? Math.hypot(toe.x - heel.x, toe.y - heel.y) : 0;
-        foot.valid = length >= MIN_FOOT_LENGTH_PX;
-        if (foot.valid) {
-          foot.length = length;
-          foot.direction = { x: (toe.x - heel.x) / length, y: (toe.y - heel.y) / length };
-          foot.angle = Math.atan2(foot.direction.y, foot.direction.x);
-          foot.center = { x: (heel.x + toe.x) / 2, y: (heel.y + toe.y) / 2 };
-        }
         updateCollider(foot, dt);
       }
     }
@@ -208,39 +214,32 @@
           ctx.fillStyle = "#00ff88";
           ctx.fillText(foot.label, z.x + 12, z.y - 10);
         }
-        const { ankle, heel, toe } = foot.points;
-        ctx.strokeStyle = foot.color;
-        ctx.lineWidth = 3;
-        for (const end of [heel, toe]) {
-          if (!ankle || !end) continue;
-          ctx.beginPath();
-          ctx.moveTo(ankle.x, ankle.y);
-          ctx.lineTo(end.x, end.y);
-          ctx.stroke();
-        }
-        // Голеностоп — круг «Г», пятка — квадрат «П», носок — треугольник «Н».
-        for (const [p, shape, letter] of [[ankle, "circle", "Г"], [heel, "square", "П"], [toe, "triangle", "Н"]]) {
-          if (!p) continue;
-          ctx.beginPath();
-          if (shape === "circle") ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
-          else if (shape === "square") ctx.rect(p.x - 5.5, p.y - 5.5, 11, 11);
-          else {
-            ctx.moveTo(p.x, p.y - 8);
-            ctx.lineTo(p.x + 7, p.y + 5);
-            ctx.lineTo(p.x - 7, p.y + 5);
-            ctx.closePath();
-          }
-          ctx.fillStyle = foot.color;
-          ctx.fill();
-          ctx.lineWidth = 1.5;
-          ctx.strokeStyle = "#fff";
-          ctx.stroke();
-          ctx.font = "bold 12px sans-serif";
-          ctx.fillStyle = "#fff";
-          ctx.fillText(letter, p.x + 8, p.y + 14);
-        }
       }
     }
+
+    // Значения хранятся отдельно для каждой версии, чтобы не перекрывать новый код.
+    const sliderKeys = ["spread", "minBounce", "maxSpeed"];
+    function showValues() {
+      document.getElementById("values").textContent =
+        sliderKeys.map(k => `${k}: ${CFG[k]},`).join(" ");
+    }
+    for (const key of sliderKeys) {
+      const input = document.getElementById(key);
+      const store = "tebek_2.2_" + key;
+      try {
+        const saved = localStorage.getItem(store);
+        if (saved !== null) CFG[key] = Number(saved);
+      } catch (e) {}
+      input.value = CFG[key];
+      input.parentElement.querySelector("b").textContent = CFG[key];
+      input.addEventListener("input", () => {
+        CFG[key] = Number(input.value);
+        input.parentElement.querySelector("b").textContent = CFG[key];
+        showValues();
+        try { localStorage.setItem(store, input.value); } catch (e) {}
+      });
+    }
+    showValues();
 
     function playKickSound() {
       if (!audioCtx) return;
@@ -356,6 +355,11 @@
       return { x: foot.vx, y };
     }
 
+    function limitSpeed(limit) {
+      const speed = Math.hypot(ball.vx, ball.vy);
+      if (speed > limit) { ball.vx *= limit / speed; ball.vy *= limit / speed; }
+    }
+
     function collide(foot, box) {
       const c = contactWith(box);
       if (c.gap >= 0) {
@@ -400,23 +404,21 @@
         return;
       }
 
-      const current = ball.vx * nx + ball.vy * ny;
-      let tx = (ball.vx - vp.x) - vn * nx, ty = (ball.vy - vp.y) - vn * ny;
-      let out;
-      const newHit = !foot.contact && vn < 0;
-      if (newHit) {
-        out = Math.max(footN * CFG.footInfluence - vn * CFG.restitution, CFG.minBounce);
-        tx *= 1 - CFG.friction; ty *= 1 - CFG.friction;
-      } else {
-        out = current; // тот же контакт: второго импульса нет
+      const limit = CFG.maxSpeed;
+      if (foot.contact || vn >= 0) {
+        // Тот же контакт: нового удара и очка нет, только отделяем мешочек.
+        const need = Math.min(footN + CFG.separation, limit) - (ball.vx * nx + ball.vy * ny);
+        if (need > 0) { ball.vx += need * nx * CFG.spread; ball.vy += need * ny; }
+        limitSpeed(limit);
+        return;
       }
-      out = Math.min(Math.max(out, footN + CFG.separation), CFG.hardMax);
-      ball.vx = tx + out * nx;
+      let out = Math.max(footN * CFG.footInfluence - vn * CFG.restitution, CFG.minBounce);
+      out = Math.max(out, footN + CFG.separation);
+      const tx = (ball.vx - vp.x - vn * nx) * (1 - CFG.friction);
+      const ty = (ball.vy - vp.y - vn * ny) * (1 - CFG.friction);
+      ball.vx = (tx + out * nx) * CFG.spread;
       ball.vy = ty + out * ny;
-      if (!newHit) return;
-
-      ball.vx = clamp(ball.vx * CFG.sideFactor, -CFG.maxSide, CFG.maxSide);
-      ball.vy = Math.max(ball.vy, -Math.max(CFG.maxUp, Math.min(footN + CFG.separation, CFG.hardMax)));
+      limitSpeed(limit);
       foot.contact = true;
       if (ball.sinceHit >= CFG.hitInterval) {
         ball.sinceHit = 0;
